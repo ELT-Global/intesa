@@ -114,3 +114,23 @@ test("a finished blocker stays listed, struck through", async ({ page }) => {
   await expect(item).toContainText(blocker.key)
   await expect(item).toHaveCSS("text-decoration-line", "line-through")
 })
+
+test("clicking a task in the hourglass list opens it", async ({ page }) => {
+  const { project, board } = await setup(page)
+  const blocker = await createTaskViaApi(page, project.id, { title: "Pour concrete" })
+  const task = await createTaskViaApi(page, project.id, { title: "Frame house" })
+  await page.request.post(`/api/tasks/${blocker.id}/relationships`, {
+    data: { type: "blocks", taskId: task.id },
+  })
+  await page.goto(board)
+
+  await card(page, "Frame house").getByRole("img", { name: "Blocked" }).hover()
+  // The pointer crosses into the list without it closing.
+  await page
+    .getByRole("region", { name: "Blocked by" })
+    .getByRole("button", { name: new RegExp(blocker.key) })
+    .click()
+
+  await expect(page).toHaveURL(new RegExp(`task=${blocker.id}`))
+  await expect(page.getByRole("dialog").first()).toContainText("Pour concrete")
+})

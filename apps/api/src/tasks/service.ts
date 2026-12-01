@@ -58,6 +58,10 @@ export type TaskSummary = {
   blockedBy: TaskRef[]
   /** Tasks this one blocks. */
   blocks: TaskRef[]
+  /** Who reviewed it: a member, null for nobody; absent while unanswered. */
+  reviewedBy?: UserRef | null
+  /** Who tested it: a member, null for nobody; absent while unanswered. */
+  testedBy?: UserRef | null
   createdAt: string
   updatedAt: string
 }
@@ -70,10 +74,6 @@ export type TaskDetail = TaskSummary & {
   customFields: Record<string, unknown>
   /** Who created the task; always set. */
   createdBy: UserRef
-  /** Who reviewed it: a member, null for nobody; absent while unanswered. */
-  reviewedBy?: UserRef | null
-  /** Who tested it: a member, null for nobody; absent while unanswered. */
-  testedBy?: UserRef | null
   /** The bug the task worked on, when it is tagged `bug`. */
   bug: BugRef | null
 }
@@ -146,6 +146,9 @@ async function summarise(db: Db, scope: TaskScope): Promise<TaskSummary[]> {
     db
       .selectFrom("tasks")
       .innerJoin("projects", "projects.id", "tasks.projectId")
+      // The reviewer and tester come from the same row, with their names, so they cost no round trip.
+      .leftJoin("users as reviewer", "reviewer.id", "tasks.reviewedBy")
+      .leftJoin("users as tester", "tester.id", "tasks.testedBy")
       .select([
         "tasks.id",
         "tasks.projectId",
@@ -160,6 +163,14 @@ async function summarise(db: Db, scope: TaskScope): Promise<TaskSummary[]> {
         "tasks.createdAt",
         "tasks.updatedAt",
         "projects.key as projectKey",
+        "tasks.reviewedBySet",
+        "tasks.testedBySet",
+        "reviewer.id as reviewerId",
+        "reviewer.name as reviewerName",
+        "reviewer.avatarUrl as reviewerAvatarUrl",
+        "tester.id as testerId",
+        "tester.name as testerName",
+        "tester.avatarUrl as testerAvatarUrl",
       ])
       .where("tasks.id", "in", scopedIds(db, scope))
       .$call((q) => {
@@ -278,6 +289,17 @@ async function summarise(db: Db, scope: TaskScope): Promise<TaskSummary[]> {
       ),
       blockedBy: blockers.blockedBy.get(t.id) ?? [],
       blocks: blockers.blocks.get(t.id) ?? [],
+      // Unanswered leaves the key out; "nobody" is an explicit null.
+      ...(t.reviewedBySet === 1 && {
+        reviewedBy: t.reviewerId
+          ? { id: t.reviewerId, name: t.reviewerName ?? "", avatarUrl: t.reviewerAvatarUrl }
+          : null,
+      }),
+      ...(t.testedBySet === 1 && {
+        testedBy: t.testerId
+          ? { id: t.testerId, name: t.testerName ?? "", avatarUrl: t.testerAvatarUrl }
+          : null,
+      }),
       createdAt: t.createdAt,
       updatedAt: t.updatedAt,
     }
@@ -312,25 +334,14 @@ export async function loadTaskDetail(db: Db, taskId: string): Promise<TaskDetail
   const [summary] = await loadTaskSummaries(db, [taskId])
   if (!summary) throw new ApiError("NOT_FOUND", "Task not found")
 
-  // The reviewer and tester come from the same row, with their names, so they cost no round trip.
   const task = await db
     .selectFrom("tasks")
-    .leftJoin("users as reviewer", "reviewer.id", "tasks.reviewedBy")
-    .leftJoin("users as tester", "tester.id", "tasks.testedBy")
     .innerJoin("users as creator", "creator.id", "tasks.createdBy")
     .select([
       "tasks.workspaceId",
       "creator.id as creatorId",
       "creator.name as creatorName",
       "creator.avatarUrl as creatorAvatarUrl",
-      "tasks.reviewedBySet",
-      "tasks.testedBySet",
-      "reviewer.id as reviewerId",
-      "reviewer.name as reviewerName",
-      "reviewer.avatarUrl as reviewerAvatarUrl",
-      "tester.id as testerId",
-      "tester.name as testerName",
-      "tester.avatarUrl as testerAvatarUrl",
     ])
     .where("tasks.id", "=", taskId)
     .executeTakeFirstOrThrow()
@@ -383,17 +394,6 @@ export async function loadTaskDetail(db: Db, taskId: string): Promise<TaskDetail
       name: task.creatorName ?? "",
       avatarUrl: task.creatorAvatarUrl,
     },
-    // Unanswered leaves the key out; "nobody" is an explicit null.
-    ...(task.reviewedBySet === 1 && {
-      reviewedBy: task.reviewerId
-        ? { id: task.reviewerId, name: task.reviewerName ?? "", avatarUrl: task.reviewerAvatarUrl }
-        : null,
-    }),
-    ...(task.testedBySet === 1 && {
-      testedBy: task.testerId
-        ? { id: task.testerId, name: task.testerName ?? "", avatarUrl: task.testerAvatarUrl }
-        : null,
-    }),
   }
 }
 

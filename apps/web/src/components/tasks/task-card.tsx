@@ -13,6 +13,7 @@ import {
   PriorityChip,
   PullRequestChip,
 } from "./properties"
+import { SignoffIndicator } from "./signoff-indicator"
 import { TagDot } from "./tag-chip"
 import { TaskKey } from "./task-key"
 import { TaskTitle } from "./task-title"
@@ -31,6 +32,7 @@ export const TaskCard = memo(function TaskCard({
 }) {
   const inPr = inPullRequest(task)
   const location = codeLocation(task)
+  const signedOff = Boolean(task.reviewedBy && task.testedBy)
   const hasMeta = inPr || location || task.priority || task.subtaskCount > 0 || task.dueAt
   return (
     <button
@@ -39,15 +41,18 @@ export const TaskCard = memo(function TaskCard({
       className={cn(
         "group relative flex w-full cursor-pointer flex-col gap-2 rounded-lg border border-border bg-background p-3 text-left shadow-xs/5 transition-colors hover:bg-muted/40",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        signedOff && "border-success/40",
         className,
       )}
+      data-signed-off={signedOff || undefined}
       aria-describedby={describedBy}
       data-task-primary
     >
       <span className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1">
           <TaskKey>{task.key}</TaskKey>
-          <BlockerIndicator task={task} />
+          <BlockerIndicator task={task} onOpen={onOpen} />
+          <SignoffIndicator task={task} />
         </span>
         {task.assignees.length > 0 && (
           <span className="flex -space-x-1">

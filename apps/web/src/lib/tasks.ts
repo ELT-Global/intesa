@@ -42,7 +42,7 @@ const moveToIndex = (list: TaskSummary[], taskId: string, index: number) => {
 export type TaskPatchView = {
   assignees?: UserRef[]
   tags?: TagRef[]
-  /** Who reviewed/tested it, null for nobody. Only the detail shows these. */
+  /** Who reviewed/tested it, null for nobody. */
   reviewedBy?: UserRef | null
   testedBy?: UserRef | null
 }
@@ -205,10 +205,10 @@ function updateOptions(qc: QueryClient, vars: UpdateVars, onFailed?: () => void)
       for (const k of SUMMARY_SCALARS) if (patch[k] !== undefined) summaryChanges[k] = patch[k]
       if (resolved.assignees) summaryChanges.assignees = resolved.assignees
       if (resolved.tags) summaryChanges.tags = resolved.tags
+      if (resolved.reviewedBy !== undefined) summaryChanges.reviewedBy = resolved.reviewedBy
+      if (resolved.testedBy !== undefined) summaryChanges.testedBy = resolved.testedBy
       const detailChanges: Record<string, unknown> = { ...summaryChanges }
       if (patch.body !== undefined) detailChanges.body = patch.body
-      if (resolved.reviewedBy !== undefined) detailChanges.reviewedBy = resolved.reviewedBy
-      if (resolved.testedBy !== undefined) detailChanges.testedBy = resolved.testedBy
 
       const previousFields = detail
         ? Object.fromEntries(
