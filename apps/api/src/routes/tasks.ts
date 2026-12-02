@@ -3,6 +3,7 @@ import { z } from "zod"
 import { type AppEnv, requireUser } from "../auth/middleware"
 import { inTransaction } from "../db"
 import type { Deps } from "../deps"
+import { taskPullRequestImages } from "../github/images"
 import { linkPullRequest, resolvePullRequest, unlinkPullRequest } from "../github/links"
 import { markReleased, RELEASE_CHECK_MS, releaseIfArrived } from "../github/releases"
 import { validate } from "../lib/validate"
@@ -84,6 +85,12 @@ export function taskRoutes({ db }: Deps) {
         unlinkPullRequest(trx, task.id, c.req.param("pullRequestId")),
       )
       return c.json({ task: await loadTaskDetail(db, task.id) })
+    })
+    // Screenshots in the linked PRs' descriptions, shown with the task instead of uploaded again.
+    .get("/:taskId/pull-requests/images", async (c) => {
+      const { task } = await requireTask(db, c.var.user.id, c.req.param("taskId"))
+      const images = await taskPullRequestImages(db, task)
+      return c.json({ images })
     })
     .get("/:taskId/history", async (c) => {
       const { task } = await requireTask(db, c.var.user.id, c.req.param("taskId"))

@@ -1286,3 +1286,66 @@ describe("marking a task's code as in main by hand", () => {
     )
   })
 })
+
+describe("images in linked pull requests", () => {
+  // GitHub's rendering of a description: an upload, a duplicate, another site's image through
+  // camo, a public repository's upload, and <img>s from elsewhere, which are not shown.
+  const BODY_HTML = [
+    '<p>Before:</p><a href="#"><img src="https://private-user-images.githubusercontent.com/1/a.png?jwt=x&amp;y=1" alt="image" style="max-width: 100%;"></a>',
+    '<img alt="After the fix" src="https://private-user-images.githubusercontent.com/1/b.png?jwt=z">',
+    '<img src="https://private-user-images.githubusercontent.com/1/a.png?jwt=x&amp;y=1">',
+    '<img src="https://camo.githubusercontent.com/abc/def" data-canonical-src="https://example.com/c.png">',
+    '<img width="730" alt="Screenshot" src="https://github.com/user-attachments/assets/aae5">',
+    '<img src="https://tracker.example.com/pixel.gif">',
+    '<img src="https://github.com/acme/web/raw/main/logo.png">',
+  ].join("\n")
+
+  test("lists each linked PR's description images, asking GitHub for its rendering with the token", async () => {
+    const { owner, create, link } = await setup()
+    const linking = stubGithub(byNumber)
+    const task = await create()
+    await link(task.id, 3)
+    await link(task.id, 4)
+    linking.mockRestore()
+    const fetched = stubGithub((url) =>
+      url.endsWith("/4")
+        ? new Response("nope", { status: 502 })
+        : new Response(JSON.stringify({ ...pullRequest(3), body_html: BODY_HTML })),
+    )
+    const res = await owner.call("GET", `/api/tasks/${task.id}/pull-requests/images`)
+    expect(res.status).toBe(200)
+    const headers = fetched.mock.calls[0]?.[1]?.headers as Record<string, string>
+    expect(headers.Accept).toBe("application/vnd.github.full+json")
+    expect(headers.Authorization).toBe("Bearer gh-token")
+    // PR 4 could not be read, so only PR 3's images are there.
+    expect(res.body.images).toEqual([
+      expect.objectContaining({
+        repo: REPO,
+        number: 3,
+        src: "https://private-user-images.githubusercontent.com/1/a.png?jwt=x&y=1",
+        alt: null,
+      }),
+      expect.objectContaining({
+        number: 3,
+        src: "https://private-user-images.githubusercontent.com/1/b.png?jwt=z",
+        alt: "After the fix",
+      }),
+      expect.objectContaining({ number: 3, src: "https://camo.githubusercontent.com/abc/def" }),
+      expect.objectContaining({
+        src: "https://github.com/user-attachments/assets/aae5",
+        alt: "Screenshot",
+      }),
+    ])
+  })
+
+  test("a task without PRs asks GitHub nothing, and outsiders cannot look", async () => {
+    const { t, owner, create } = await setup()
+    const fetched = stubGithub(byNumber)
+    const task = await create()
+    const res = await owner.call("GET", `/api/tasks/${task.id}/pull-requests/images`)
+    expect(res.body).toEqual({ images: [] })
+    expect(fetched).not.toHaveBeenCalled()
+    const stranger = await signIn(t.app, "stranger@example.com")
+    expect((await stranger.call("GET", `/api/tasks/${task.id}/pull-requests/images`)).status).toBe(404)
+  })
+})

@@ -22,6 +22,7 @@ import { shortDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { DescriptionField, EditableText } from "./editable-fields"
 import { DuePicker, PriorityPicker, StatusIcon, StatusPicker } from "./properties"
+import { PullRequestImages } from "./pull-request-images"
 import { PullRequestsSection } from "./pull-requests"
 import { TaskArtifacts } from "./task-artifacts"
 import { TaskKey } from "./task-key"
@@ -196,6 +197,7 @@ function SheetBody({
             value={task.body ?? ""}
             onCommit={(body, revert) => patch({ body: body || null }, revert)}
           />
+          <PullRequestImages key={`pr-images-${task.id}`} task={task} />
           <TaskArtifacts key={task.id} taskId={task.id} />
           <PullRequestsSection key={`pr-${task.id}`} task={task} />
           {sections?.(task)}

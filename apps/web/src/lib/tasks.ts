@@ -23,6 +23,9 @@ export type RelationType = InferRequestType<
 export type UserRef = TaskSummary["assignees"][number]
 export type TagRef = TaskSummary["tags"][number]
 export type PullRequestRef = TaskSummary["pullRequests"][number]
+export type PullRequestImage = InferResponseType<
+  (typeof taskById)["pull-requests"]["images"]["$get"]
+>["images"][number]
 
 /** Longest description the API accepts (apps/api/src/tasks/schemas.ts). */
 export const TASK_BODY_MAX_LENGTH = 20000
@@ -51,6 +54,8 @@ const taskApi = {
   list: (projectId: string) => unwrap(projectTasks.$get({ param: { projectId } })),
   get: (taskId: string) => unwrap(taskById.$get({ param: { taskId } })),
   history: (taskId: string) => unwrap(taskById.history.$get({ param: { taskId } })),
+  pullRequestImages: (taskId: string) =>
+    unwrap(taskById["pull-requests"].images.$get({ param: { taskId } })),
   create: (projectId: string, json: CreateTaskInput) =>
     unwrap(projectTasks.$post({ param: { projectId }, json })),
   update: (taskId: string, json: TaskPatch) => unwrap(taskById.$patch({ param: { taskId }, json })),
@@ -110,6 +115,19 @@ export const taskHistoryQuery = (taskId: string) =>
   queryOptions({
     queryKey: taskKeys.history(taskId),
     queryFn: async () => (await taskApi.history(taskId)).history,
+  })
+
+/**
+ * Screenshots in the descriptions of a task's linked PRs, keyed by which PRs are linked so
+ * linking or unlinking one asks again. A private repository's image addresses are signed for a
+ * few minutes, so they go stale before that; an image that has already loaded stays shown.
+ */
+export const pullRequestImagesQuery = (taskId: string, pullRequestIds: string[]) =>
+  queryOptions({
+    queryKey: ["tasks", taskId, "pull-request-images", pullRequestIds.join(",")] as const,
+    queryFn: async () => (await taskApi.pullRequestImages(taskId)).images,
+    enabled: pullRequestIds.length > 0,
+    staleTime: 4 * 60_000,
   })
 
 /**

@@ -159,12 +159,18 @@ export async function commitDetails(
 }
 
 // A GET to GitHub's REST API, with the token when there is one. Undefined when GitHub could not
-// be reached in time, or `signal` gave up waiting first.
-async function githubGet(path: string, token: string | null | undefined, signal?: AbortSignal) {
+// be reached in time, or `signal` gave up waiting first. `accept` picks another media type, such
+// as the one that adds rendered HTML.
+export async function githubGet(
+  path: string,
+  token: string | null | undefined,
+  signal?: AbortSignal,
+  { accept = "application/vnd.github+json" }: { accept?: string } = {},
+) {
   try {
     return await fetch(`https://api.github.com/${path}`, {
       headers: {
-        Accept: "application/vnd.github+json",
+        Accept: accept,
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "intesa",
         ...(token && { Authorization: `Bearer ${token}` }),
