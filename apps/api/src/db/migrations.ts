@@ -872,6 +872,72 @@ const userAvatars: Migration = {
   },
 }
 
+// Technical interviews of candidates, recorded per workspace: the three core scores are
+// required, the experience ones (`experience_*`) optional. Each has at most one resume,
+// whose bytes live in `interview_resumes` like avatars: replaced rather than shared, so they
+// are not blobs, and listing interviews never reads them.
+const interviews: Migration = {
+  async up(db) {
+    const sqlite = db.getExecutor().adapter instanceof SqliteAdapter
+    const score = (column: string) => (c: ColumnDefinitionBuilder) =>
+      c.check(sql`${sql.ref(column)} between 1 and 4`)
+    const required = (column: string) => (c: ColumnDefinitionBuilder) => score(column)(c).notNull()
+    await atomically(db, async (trx) => {
+      let table = trx.schema
+        .createTable("interviews")
+        .addColumn("id", text, (c) => c.primaryKey())
+        .addColumn("workspace_id", text, (c) =>
+          c.notNull().references("workspaces.id").onDelete("cascade"),
+        )
+        .addColumn("kind", text, (c) => c.notNull().check(sql`kind in ('technical')`))
+        .addColumn("candidate_name", text, notNull)
+        .addColumn("candidate_email", text, notNull)
+        .addColumn("position", text, notNull)
+        .addColumn("job_description_url", text)
+        .addColumn("interviewer_id", text, (c) => c.notNull().references("users.id"))
+        .addColumn("held_at", text, notNull)
+        .addColumn("duration_minutes", "integer", notNull)
+        .addColumn("theory_score", "integer", required("theory_score"))
+        .addColumn("practical_score", "integer", required("practical_score"))
+        .addColumn("communication_score", "integer", required("communication_score"))
+      for (const dimension of [
+        "architecture",
+        "depth",
+        "breadth",
+        "currency",
+        "passion",
+        "ai",
+        "industry",
+      ]) {
+        const column = `experience_${dimension}`
+        table = table.addColumn(column, "integer", score(column))
+      }
+      await table
+        .addColumn("body", text)
+        .addColumn("created_by", text, (c) => c.notNull().references("users.id"))
+        .addColumn("created_at", text, notNull)
+        .addColumn("updated_at", text, notNull)
+        .execute()
+      await trx.schema
+        .createIndex("interviews_workspace_held_at")
+        .on("interviews")
+        .columns(["workspace_id", "held_at"])
+        .execute()
+      await trx.schema
+        .createTable("interview_resumes")
+        .addColumn("interview_id", text, (c) =>
+          c.primaryKey().references("interviews.id").onDelete("cascade"),
+        )
+        .addColumn("name", text, notNull)
+        .addColumn("mime_type", text, notNull)
+        .addColumn("size", "integer", notNull)
+        .addColumn("content", sqlite ? sql`blob` : sql`bytea`, notNull)
+        .addColumn("updated_at", text, notNull)
+        .execute()
+    })
+  },
+}
+
 export const migrations: Record<string, Migration> = {
   "0001_initial": initial,
   "0002_tag_name_unique": tagNameIndex,
@@ -890,4 +956,5 @@ export const migrations: Record<string, Migration> = {
   "0015_backfill_bugs": backfillBugs,
   "0016_github_commit_fingerprints": githubCommitFingerprints,
   "0017_user_avatars": userAvatars,
+  "0018_interviews": interviews,
 }

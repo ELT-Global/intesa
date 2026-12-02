@@ -5,6 +5,7 @@ import {
   Check,
   ChevronsUpDown,
   CircleCheck,
+  ClipboardCheck,
   House,
   LogOut,
   Moon,
@@ -170,6 +171,7 @@ export function SidebarContent({
     { to: "/w/$slug/home", label: "Home", icon: House },
     { to: "/w/$slug/my-tasks", label: "My tasks", icon: CircleCheck },
     { to: "/w/$slug/log", label: "Weekly log", icon: CalendarRange },
+    { to: "/w/$slug/interviews", label: "Interviews", icon: ClipboardCheck },
     { to: "/w/$slug/members", label: "Members", icon: Users },
     { to: "/w/$slug/settings", label: "Settings", icon: Settings },
   ] as const

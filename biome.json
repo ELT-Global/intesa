@@ -22,7 +22,8 @@
       "includes": [
         "apps/api/src/schemas.ts",
         "apps/api/src/tasks/schemas.ts",
-        "apps/api/src/bugs/schemas.ts"
+        "apps/api/src/bugs/schemas.ts",
+        "apps/api/src/interviews/schemas.ts"
       ],
       "linter": {
         "rules": {
@@ -37,6 +38,7 @@
                       "!zod",
                       "!./tasks/schemas",
                       "!./bugs/schemas",
+                      "!./interviews/schemas",
                       "!../tasks/schemas"
                     ],
                     "message": "Clients import these schemas, so only zod (and the schema modules re-exported here) may be imported."

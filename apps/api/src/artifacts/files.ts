@@ -29,7 +29,10 @@ const imageSignatures: Record<string, (content: Buffer) => boolean> = {
 export const sniffImage = (content: Buffer) =>
   Object.keys(imageSignatures).find((mime) => imageSignatures[mime]?.(content))
 
-export async function readFile(req: Request) {
+/** Narrows the formats a route takes, refusing others with `message`. */
+export type FormatFilter = { accepts: (mimeType: string) => boolean; message: string }
+
+export async function readFile(req: Request, only?: FormatFilter) {
   let form: Awaited<ReturnType<Request["formData"]>>
   try {
     form = await req.formData()
@@ -39,9 +42,12 @@ export async function readFile(req: Request) {
   const file = form.get("file")
   if (!(file instanceof File) || form.getAll("file").length !== 1)
     throw new ApiError("VALIDATION_ERROR", "Upload exactly one artifact at a time.")
+  const format = artifactFormat(file.name)
+  // Checked first so a route's narrower formats get its own message, not the artifact one.
+  if (only && !(format && only.accepts(format.mime)))
+    throw new ApiError("VALIDATION_ERROR", only.message)
   const error = artifactFileError(file)
   if (error) throw new ApiError("VALIDATION_ERROR", error)
-  const format = artifactFormat(file.name)
   if (!format) throw new ApiError("VALIDATION_ERROR", "Unsupported artifact format.")
   const mimeType = format.mime
   const content = Buffer.from(await file.arrayBuffer())

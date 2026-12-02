@@ -93,6 +93,7 @@ test("a new workspace shows the full sidebar: wordmark, workspace card, nav, pro
     "Home",
     "My tasks",
     "Weekly log",
+    "Interviews",
     "Members",
     "Settings",
   ])

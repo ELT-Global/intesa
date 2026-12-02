@@ -1,5 +1,5 @@
 import type { Generated } from "kysely"
-import type { PullRequestState, TokenKind, TokenScope } from "../schemas"
+import type { InterviewKind, PullRequestState, TokenKind, TokenScope } from "../schemas"
 
 // Column names are camelCase here; CamelCasePlugin maps them to snake_case in SQL.
 export type UserTable = {
@@ -276,6 +276,45 @@ export type UserAvatarTable = {
   updatedAt: string
 }
 
+// A candidate's interview in a workspace. Scores are 1-4; experience ones are null when not
+// judged.
+export type InterviewTable = {
+  id: string
+  workspaceId: string
+  kind: InterviewKind
+  candidateName: string
+  candidateEmail: string
+  position: string
+  jobDescriptionUrl: string | null
+  interviewerId: string
+  heldAt: string
+  durationMinutes: number
+  theoryScore: number
+  practicalScore: number
+  communicationScore: number
+  experienceArchitecture: number | null
+  experienceDepth: number | null
+  experienceBreadth: number | null
+  experienceCurrency: number | null
+  experiencePassion: number | null
+  experienceAi: number | null
+  experienceIndustry: number | null
+  body: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+// The candidate's resume for an interview, at most one.
+export type InterviewResumeTable = {
+  interviewId: string
+  name: string
+  mimeType: string
+  size: number
+  content: Uint8Array
+  updatedAt: string
+}
+
 export type Database = {
   // A task's handle on a blob.
   artifacts: {
@@ -321,4 +360,6 @@ export type Database = {
   bugs: BugTable
   bugTasks: BugTaskTable
   bugImages: BugImageTable
+  interviews: InterviewTable
+  interviewResumes: InterviewResumeTable
 }

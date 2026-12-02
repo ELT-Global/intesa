@@ -17,6 +17,7 @@ import { fieldRoutes, projectFieldRoutes } from "./routes/custom-fields"
 import { deviceRoutes } from "./routes/device"
 import { workspaceGithubRoutes } from "./routes/github"
 import { homeRoutes } from "./routes/home"
+import { interviewRoutes, workspaceInterviewRoutes } from "./routes/interviews"
 import { meRoutes } from "./routes/me"
 import { memberRoutes } from "./routes/members"
 import { projectRoutes, workspaceProjectRoutes } from "./routes/projects"
@@ -59,10 +60,12 @@ export function createApp({ db, config, webDist }: AppDeps) {
     .route("/workspaces", searchRoutes(deps))
     .route("/workspaces", workspaceGithubRoutes(deps))
     .route("/workspaces", workspaceBugRoutes(deps))
+    .route("/workspaces", workspaceInterviewRoutes(deps))
     .route("/projects", projectRoutes(deps))
     .route("/projects", projectFieldRoutes(deps))
     .route("/projects", projectBugRoutes(deps))
     .route("/bugs", bugRoutes(deps))
+    .route("/interviews", interviewRoutes(deps))
     .route("/custom-fields", fieldRoutes(deps))
     .route("/tags", tagRoutes(deps))
     .route("/tasks", taskRoutes(deps))
