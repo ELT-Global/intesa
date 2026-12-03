@@ -72,6 +72,12 @@ export const nouns: NounEntry[] = [
     load: () => import("./bug").then((m) => m.default),
   },
   {
+    name: "interview",
+    aliases: ["iv"],
+    summary: "List, record, edit and delete technical interviews",
+    load: () => import("./interview").then((m) => m.default),
+  },
+  {
     name: "status",
     summary: "Show your recent projects, your tasks and what is due soon",
     load: () => import("./status").then((m) => m.default),

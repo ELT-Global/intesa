@@ -34,6 +34,9 @@ const READS = [
   "intesa field list",
   "intesa bug list",
   "intesa bug view",
+  "intesa interview list",
+  "intesa interview view",
+  "intesa interview download",
   "intesa artifact list",
   "intesa artifact download",
   "intesa artifact view",
@@ -99,6 +102,20 @@ beforeAll(async () => {
     editor,
     `import { appendFileSync } from "node:fs"\nappendFileSync(process.argv[2], "edited\\n")`,
   )
+
+  // An interview with a resume, to edit, download and delete.
+  const recorded = await session.call("POST", `/api/workspaces/${workspace.id}/interviews`, {
+    candidateName: "Ada Lovelace",
+    candidateEmail: "ada@example.com",
+    position: "Backend Engineer",
+    interviewerId: me,
+    heldAt: "2026-12-01T10:00:00Z",
+    durationMinutes: 60,
+    scores: { theory: 3, practical: 3, communication: 3 },
+  })
+  const interview = recorded.body.interview as { id: string }
+  const cv = join(box.root, "files", "cv.pdf")
+  writeFileSync(cv, "%PDF-1.4\n%%EOF\n")
 
   const task = `/api/tasks/${parent.id}`
   const members_ = `/api/workspaces/${workspace.id}/members`
@@ -306,6 +323,47 @@ beforeAll(async () => {
       method: "DELETE",
       path: `${task}/artifacts/${artifact.id}`,
     },
+    "intesa interview create": {
+      args: [
+        "interview",
+        "create",
+        "-n",
+        "Grace Hopper",
+        "-e",
+        "grace@example.com",
+        "--position",
+        "SRE",
+        "--at",
+        "2026-12-02T09:00:00Z",
+        "-d",
+        "45",
+        "--theory",
+        "2",
+        "--practical",
+        "fair",
+        "--communication",
+        "4",
+        "-r",
+        cv,
+      ],
+      method: "POST",
+      path: `/api/workspaces/${workspace.id}/interviews`,
+      body: {
+        candidateName: "Grace Hopper",
+        scores: { theory: 2, practical: 2, communication: 4 },
+      },
+    },
+    "intesa interview edit": {
+      args: ["interview", "edit", "ada@example.com", "--depth", "4", "--no-job-url"],
+      method: "PATCH",
+      path: `/api/interviews/${interview.id}`,
+      body: { experience: { depth: 4 }, jobDescriptionUrl: null },
+    },
+    "intesa interview delete": {
+      args: ["interview", "delete", interview.id],
+      method: "DELETE",
+      path: `/api/interviews/${interview.id}`,
+    },
     "intesa bug edit": {
       args: ["bug", "edit", bug.key, "-T", "Renamed"],
       method: "PATCH",
@@ -399,6 +457,8 @@ const TABLES = [
   "bugs",
   "bugTasks",
   "bugImages",
+  "interviews",
+  "interviewResumes",
   "apiTokens",
   "sessions",
   "githubWebhooks",
@@ -482,6 +542,9 @@ describe("--dry-run", () => {
     "intesa artifact delete",
     "intesa bug edit",
     "intesa bug reopen",
+    "intesa interview create",
+    "intesa interview edit",
+    "intesa interview delete",
     "intesa api",
     "intesa config set",
     "intesa token create",

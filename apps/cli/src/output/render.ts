@@ -47,6 +47,27 @@ const BUG = [
   "url",
 ] as const
 
+const INTERVIEW = [
+  "id",
+  "workspaceId",
+  "kind",
+  "candidateName",
+  "candidateEmail",
+  "position",
+  "jobDescriptionUrl",
+  "interviewer",
+  "heldAt",
+  "durationMinutes",
+  "scores",
+  "average",
+  "experience",
+  "experienceAverage",
+  "resume",
+  "createdAt",
+  "updatedAt",
+  "url",
+] as const
+
 type FieldSet = {
   // What --fields and `intesa schema` accept. JSON names are the API's own (camelCase).
   fields: readonly string[]
@@ -162,6 +183,25 @@ export const FIELD_SETS = {
   bugDetail: { fields: [...BUG, "body"], columns: ["key", "status", "title"] },
   // `bug reopen`: the new task, with the bug it belongs to.
   bugReopened: { fields: [...TASK, "bug"], columns: TASK_COLUMNS },
+  // Interviews as the API lists them, plus `url` and the averages of the scores and of the
+  // experience dimensions judged (null when none is). -q prints ids.
+  interview: {
+    fields: INTERVIEW,
+    columns: ["heldAt", "candidateName", "position", "interviewer", "average"],
+    quiet: "id",
+  },
+  // `interview view`, `create` and `edit`: also the notes.
+  interviewDetail: {
+    fields: [...INTERVIEW, "body"],
+    columns: ["heldAt", "candidateName", "position", "average"],
+    quiet: "id",
+  },
+  // `interview download`: the resume and where it went.
+  interviewResume: {
+    fields: ["id", "name", "mimeType", "size", "updatedAt", "path"],
+    columns: ["name", "size", "path"],
+    quiet: "path",
+  },
   // `task search`: the API's short task references, matched by title or key.
   taskRef: { fields: ["id", "key", "title", "status"], columns: ["key", "status", "title"] },
   // `task history`: status changes, oldest first.

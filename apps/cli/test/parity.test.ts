@@ -68,6 +68,17 @@ const PARITY: { web: string; cli: string[] }[] = [
     cli: ["bug list", "bug view", "bug edit", "bug reopen"],
   },
   { web: "Task panel: bug", cli: ["task view"] },
+  {
+    web: "Interviews: list, record, edit, resume, delete",
+    cli: [
+      "interview list",
+      "interview view",
+      "interview create",
+      "interview edit",
+      "interview download",
+      "interview delete",
+    ],
+  },
   { web: "Markdown artifact editor", cli: ["artifact edit", "artifact replace"] },
   { web: "Context menu: open, copy link, copy ID", cli: ["task open", "task url", "task view"] },
   { web: "Delete task", cli: ["task delete"] },

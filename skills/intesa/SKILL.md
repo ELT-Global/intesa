@@ -1,6 +1,6 @@
 ---
 name: intesa
-description: Manage Intesa tasks, projects, members, tags, custom fields and task attachments from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to check what is due, or when a repository has an .intesa.json file.
+description: Manage Intesa tasks, projects, members, tags, custom fields, task attachments and technical interviews of candidates from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to record, score or look up a candidate's interview, to check what is due, or when a repository has an .intesa.json file.
 compatibility: Requires the intesa CLI (a standalone binary, or Bun 1.4+ to run intesa.js) and network access to an Intesa server.
 metadata:
   cli-version: "0.2.0"
@@ -126,6 +126,31 @@ Edit several things of a task in one go through a document. With no flags `task 
 ```sh
 INTESA_EDITOR="bun fix-task.ts" intesa task edit WEB-12 --json
 ```
+
+## Interviews
+
+`intesa interview` (alias `iv`) records technical interviews of candidates in the workspace (no project needed): the candidate's name and email, the position and a link to its job description, who took it (`-i`, you by default), when (`--at`: `"YYYY-MM-DD HH:MM"` in local time, an ISO time with an offset, or `now`) and for how long (`-d` minutes), the scores, Markdown notes (`-b`/`-F`) and a resume (`-r`: PDF, .doc, .docx or .odt up to 5 MB). Every score is on a 4-point scale with no neutral middle, typed as the number or the word: `1` poor, `2` fair, `3` good, `4` excellent. `--theory`, `--practical` and `--communication` are required; the seven experience dimensions judge what the candidate has done, not their years, and are optional: leave out what did not come up rather than guessing. Score from what the user tells you, using the rubric below, and ask when a required score is missing. An interview is named by its id, its web link, or the candidate's email or name (a candidate interviewed twice is ambiguous: use the id). JSON adds `average` (of the three core scores) and `experienceAverage` (of the dimensions judged, `null` when none).
+
+```sh
+intesa interview create -n "Ada Lovelace" -e ada@example.com --position "Senior Backend Engineer" --job-url https://jobs.example.com/backend --at "2026-12-01 10:30" -d 60 --theory 4 --practical good --communication 3 --depth 4 --ai 3 -F notes.md -r ada-cv.pdf --json --fields id,url
+intesa interview list --position backend --json --fields candidateName,heldAt,scores,average,experienceAverage
+intesa interview view ada@example.com --json
+intesa interview edit ada@example.com --communication 4 --no-ai --industry 3    # --no-<dimension> clears one
+intesa interview download ada@example.com -o ./resumes    # -o - writes the bytes to stdout
+```
+
+| Score | Flag | 1 Poor | 2 Fair | 3 Good | 4 Excellent |
+| --- | --- | --- | --- | --- | --- |
+| **Theory**: Concepts, fundamentals and trade-offs. | `--theory` | Misses core concepts, or holds wrong ones. | Knows the basics; shaky on the why and the trade-offs. | Solid grasp of the concepts and their trade-offs. | Deep, precise understanding; reasons beyond the question. |
+| **Practical**: Solving the problem hands-on: code, debugging, testing. | `--practical` | Could not reach a working solution. | Reached a solution only with heavy hints, or with notable bugs. | A working, reasonably clean solution with light hints. | A clean, tested solution; handles edge cases unprompted. |
+| **Communication**: Explaining their thinking, listening and asking questions. | `--communication` | Hard to follow; did not explain their thinking. | Explained when asked; reasoning sometimes unclear. | Clear, structured explanations; asked good questions. | Exceptionally clear; adapts to the listener and invites discussion. |
+| **Architecture** (optional): Making technical decisions and shaping systems. | `--architecture` | Has followed others' decisions; can't explain the trade-offs. | Has made local decisions within a component. | Has designed systems and owned the trade-offs behind them. | Has shaped architecture across teams; knows when and why to change it. |
+| **Depth** (optional): Knowledge within their own domain. | `--depth` | Surface familiarity with their own stack. | Comfortable day to day; gaps past the common paths. | Knows their domain well, including its internals. | Expert; understands the why behind their tools, down the stack. |
+| **Breadth** (optional): Knowledge beyond their own domain. | `--breadth` | Knows little outside their own area. | Some awareness of neighbouring areas. | Works comfortably across several areas. | Wide range; connects ideas across fields. |
+| **Currency** (optional): How up to date they are. | `--currency` | Out of touch with current tools and practice. | Aware of recent changes, but hasn't used them. | Keeps up, and has tried recent tools and practices. | Ahead of the curve; judges new things on their merits. |
+| **Passion** (optional): Interest in the craft beyond the job. | `--passion` | Treats it purely as a job. | Some interest outside work. | Clear interest: side projects, reading, communities. | Lives it: builds, writes, contributes, teaches. |
+| **AI** (optional): How much they embrace and understand AI tools. | `--ai` | Doesn't use AI tools, or dismisses them. | Uses AI tools now and then, for simple tasks. | Uses them routinely, and knows their limits. | Deep fluency; shapes how they and others work with AI. |
+| **Industry** (optional): Real-world work: at a company, shipping products people use. | `--industry` | No professional or shipped work yet. | Some professional work; little shipped to real users. | Has shipped products that real people use. | Has shipped and run products at scale, through their whole life. |
 
 ## Command reference
 

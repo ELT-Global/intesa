@@ -55,6 +55,8 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "field list": "read",
   "bug list": "read",
   "bug view": "read",
+  "interview list": "read",
+  "interview view": "read",
   "artifact list": "read",
   "artifact view": "read",
   status: "read",
@@ -74,6 +76,7 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "field create": "write",
   "artifact upload": "write",
   "bug reopen": "write",
+  "interview create": "write",
 
   "workspace rename": "idempotent",
   "project edit": "idempotent",
@@ -91,6 +94,7 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "me edit": "idempotent",
   "github edit": "idempotent",
   "bug edit": "idempotent",
+  "interview edit": "idempotent",
 
   "project delete": "destructive",
   "task delete": "destructive",
@@ -101,9 +105,11 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "token revoke": "destructive",
   "github delete": "destructive",
   "artifact delete": "destructive",
+  "interview delete": "destructive",
   // Writes to any local path, replacing a file with --force.
   "artifact download": "destructive",
   "artifact replace": "destructive",
+  "interview download": "destructive",
 }
 
 // Inputs that name a local file the command reads or writes.

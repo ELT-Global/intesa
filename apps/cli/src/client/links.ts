@@ -10,6 +10,8 @@ export const links = {
     `${host}/w/${slug}/projects/${task.projectId}?task=${task.id}`,
   bug: (host: string, slug: string, bug: { id: string; projectId: string }) =>
     `${host}/w/${slug}/projects/${bug.projectId}/bugs?bug=${bug.id}`,
+  interview: (host: string, slug: string, id: string) =>
+    `${host}/w/${slug}/interviews?interview=${id}`,
   settings: (host: string) => `${host}/settings`,
   // An artifact's own address (no id: the task's artifact list); a browser needs a web session.
   artifact: (host: string, taskId: string, id?: string) =>

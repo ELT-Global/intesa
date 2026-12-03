@@ -8,6 +8,14 @@
 // when the committed files are stale.
 
 import { join } from "node:path"
+import {
+  EXPERIENCE_DIMENSIONS,
+  INTERVIEW_CRITERIA,
+  INTERVIEW_RATING_LABELS,
+  INTERVIEW_RATINGS,
+  INTERVIEW_RUBRIC,
+  type InterviewScoreKey,
+} from "@intesa/api/schemas"
 import { version } from "../package.json"
 import { allCommands, nouns } from "../src/commands"
 import { ERROR_CODES, EXIT_CODES } from "../src/output/errors"
@@ -18,7 +26,7 @@ const RELEASES = "https://github.com/ELT-Global/intesa/releases"
 
 const HEAD = `---
 name: intesa
-description: Manage Intesa tasks, projects, members, tags, custom fields and task attachments from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to check what is due, or when a repository has an .intesa.json file.
+description: Manage Intesa tasks, projects, members, tags, custom fields, task attachments and technical interviews of candidates from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to record, score or look up a candidate's interview, to check what is due, or when a repository has an .intesa.json file.
 compatibility: Requires the intesa CLI (a standalone binary, or Bun 1.4+ to run intesa.js) and network access to an Intesa server.
 metadata:
   cli-version: "${version}"
@@ -58,6 +66,23 @@ Check with \`intesa --version\`. If it is missing, ask the user before installin
 On failure the exit code says what kind; \`error.code\` in the JSON is the exact reason.
 
 `
+
+// What each rating means for every interview score, from the rubric the web form shows.
+function rubricTable(): string {
+  const head = `| Score | Flag | ${INTERVIEW_RATINGS.map((r) => `${r} ${INTERVIEW_RATING_LABELS[r]}`).join(" | ")} |`
+  const rule = `| --- | --- | ${INTERVIEW_RATINGS.map(() => "---").join(" | ")} |`
+  const row = (key: InterviewScoreKey, required: boolean) => {
+    const { label, focus, levels } = INTERVIEW_RUBRIC[key]
+    const name = `**${label}**${required ? "" : " (optional)"}: ${focus}`
+    return `| ${name} | \`--${key}\` | ${INTERVIEW_RATINGS.map((r) => levels[r]).join(" | ")} |`
+  }
+  return [
+    head,
+    rule,
+    ...INTERVIEW_CRITERIA.map((c) => row(c, true)),
+    ...EXPERIENCE_DIMENSIONS.map((d) => row(d, false)),
+  ].join("\n")
+}
 
 const GUIDE = `## Searching with -Q
 
@@ -134,6 +159,20 @@ Edit several things of a task in one go through a document. With no flags \`task
 \`\`\`sh
 INTESA_EDITOR="bun fix-task.ts" intesa task edit WEB-12 --json
 \`\`\`
+
+## Interviews
+
+\`intesa interview\` (alias \`iv\`) records technical interviews of candidates in the workspace (no project needed): the candidate's name and email, the position and a link to its job description, who took it (\`-i\`, you by default), when (\`--at\`: \`"YYYY-MM-DD HH:MM"\` in local time, an ISO time with an offset, or \`now\`) and for how long (\`-d\` minutes), the scores, Markdown notes (\`-b\`/\`-F\`) and a resume (\`-r\`: PDF, .doc, .docx or .odt up to 5 MB). Every score is on a 4-point scale with no neutral middle, typed as the number or the word: ${INTERVIEW_RATINGS.map((r) => `\`${r}\` ${INTERVIEW_RATING_LABELS[r].toLowerCase()}`).join(", ")}. \`--theory\`, \`--practical\` and \`--communication\` are required; the seven experience dimensions judge what the candidate has done, not their years, and are optional: leave out what did not come up rather than guessing. Score from what the user tells you, using the rubric below, and ask when a required score is missing. An interview is named by its id, its web link, or the candidate's email or name (a candidate interviewed twice is ambiguous: use the id). JSON adds \`average\` (of the three core scores) and \`experienceAverage\` (of the dimensions judged, \`null\` when none).
+
+\`\`\`sh
+intesa interview create -n "Ada Lovelace" -e ada@example.com --position "Senior Backend Engineer" --job-url https://jobs.example.com/backend --at "2026-12-01 10:30" -d 60 --theory 4 --practical good --communication 3 --depth 4 --ai 3 -F notes.md -r ada-cv.pdf --json --fields id,url
+intesa interview list --position backend --json --fields candidateName,heldAt,scores,average,experienceAverage
+intesa interview view ada@example.com --json
+intesa interview edit ada@example.com --communication 4 --no-ai --industry 3    # --no-<dimension> clears one
+intesa interview download ada@example.com -o ./resumes    # -o - writes the bytes to stdout
+\`\`\`
+
+${rubricTable()}
 
 ## Command reference
 

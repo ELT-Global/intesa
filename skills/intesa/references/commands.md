@@ -263,6 +263,31 @@ intesa bug reopen WEB-B3
 intesa bug reopen WEB-B3 -T "Login fails again" -a @me --priority high
 ```
 
+## interview (alias iv)
+
+- `intesa interview list` (alias ls): List the workspace's interviews
+- `intesa interview view <interview>`: Show an interview
+- `intesa interview create` (alias new): Record a technical interview
+- `intesa interview edit <interview>`: Change an interview
+- `intesa interview download <interview>`: Download an interview's resume
+- `intesa interview delete <interview>`: Delete an interview
+
+```sh
+intesa interview list
+intesa interview list --position backend --json --fields candidateName,heldAt,average
+intesa iv ls --interviewer @me
+intesa interview view ada@example.com
+intesa iv view 3aa90503-37f8-49de-a2c3-9b0a9e5294ac --json
+intesa interview create -n "Ada Lovelace" -e ada@example.com --position "Backend Engineer" --at "2026-12-01 10:30" -d 60 --theory 4 --practical good --communication 3
+intesa iv create -n "Grace Hopper" -e grace@example.com --position SRE --at now -d 45 --theory 3 --practical 3 --communication 4 --depth 4 --ai 3 -r cv.pdf -F notes.md
+intesa interview edit ada@example.com --communication 4 --industry 3
+intesa iv edit 3aa90503-37f8-49de-a2c3-9b0a9e5294ac --no-ai --resume cv-v2.pdf
+intesa interview download ada@example.com
+intesa iv download ada@example.com -o ~/Downloads --force
+intesa interview delete ada@example.com
+intesa iv delete <id> --yes
+```
+
 ## config
 
 - `intesa config get <key>`: Print the value of a configuration key
