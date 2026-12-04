@@ -311,3 +311,76 @@ describe("interview download and delete", () => {
     expect(existsSync(join(box.root, "work", "ada-cv.pdf"))).toBe(true)
   })
 })
+
+describe("interview filters and export", () => {
+  // Two interviews: Grace (SRE, 2026-11-20, average 2.3, no resume) and Ada (Backend,
+  // 2026-12-01, average 3.7, with a resume and notes).
+  async function two() {
+    const w = await setup()
+    const grace = await w.record()
+    const ada = await w.record({
+      candidateName: "Ada Lovelace",
+      candidateEmail: "ada@example.com",
+      position: "Backend Engineer",
+      heldAt: "2026-12-01T10:00:00Z",
+      scores: { theory: 4, practical: 4, communication: 3 },
+      experience: { depth: 4, ai: 3 },
+      body: "## Summary\nStrong on **trade-offs**.",
+    })
+    await w.box.run(["iv", "edit", ada.id, "-r", "ada-cv.pdf"])
+    return { ...w, grace, ada }
+  }
+
+  test("list filters by day and by the core average", async () => {
+    const { box, grace, ada } = await two()
+    const ids = async (...flags: string[]) => (await box.run(["iv", "ls", "-q", ...flags])).stdout
+    expect(await ids("--from", "2026-11-25")).toBe(`${ada.id}\n`)
+    expect(await ids("--to", "2026-11-25")).toBe(`${grace.id}\n`)
+    expect(await ids("--min-average", "3")).toBe(`${ada.id}\n`)
+    expect(await ids("--max-average", "2.9")).toBe(`${grace.id}\n`)
+    expect(await ids("--from", "2026-12-02")).toBe("")
+    const bad = await box.run(["iv", "ls", "--from", "2026-13-01"])
+    expect(bad.exitCode).toBe(2)
+    expect(bad.stderr).toContain("--from")
+    expect((await box.run(["iv", "ls", "--min-average", "5"])).exitCode).toBe(2)
+  })
+
+  test("export writes the HR spreadsheet with shareable resume links", async () => {
+    const { box, workspace, ada, interviewUrl } = await two()
+    const r = await box.run(["iv", "export", "--json"], { env: { TZ: "UTC" } })
+    expect(r.exitCode).toBe(0)
+    expect(r.json().path).toContain(`interviews-${workspace.slug}-`)
+    expect(r.json().count).toBe(2)
+    const csv = readFileSync(r.json().path, "utf8")
+    expect(csv.startsWith("﻿Candidate,Email,Position,")).toBe(true)
+    const lines = csv.split("\r\n")
+    expect(lines).toHaveLength(4)
+    // Most recent first, as listed; notes as plain text; the resume as a public link.
+    expect(lines[1]).toStartWith(
+      "Ada Lovelace,ada@example.com,Backend Engineer,,Technical,Alan Owner,2026-12-01,10:00,45,4,4,3,3.7,,4,,,,3,,3.5,ada-cv.pdf,",
+    )
+    const share = /,(http[^,]+\/api\/shared\/resumes\/[\w-]+),/.exec(lines[1] as string)?.[1]
+    expect(share).toBeDefined()
+    // The link is on the server's public URL; the test server listens elsewhere.
+    const resume = await fetch(server.url + new URL(share as string).pathname)
+    expect(resume.status).toBe(200)
+    expect(await resume.text()).toContain("%PDF-1.4")
+    expect(lines[1]).toContain('"Summary\nStrong on trade-offs."')
+    expect(lines[1]).toEndWith(`,${interviewUrl(ada.id)}`)
+    expect(lines[2]).toStartWith("Grace Hopper,grace@example.com,Site Reliability Engineer,")
+
+    // Never over an existing file without --force.
+    expect((await box.run(["iv", "export", "-o", r.json().path])).exitCode).toBe(6)
+  })
+
+  test("export takes the list filters and can write to stdout", async () => {
+    const { box } = await two()
+    const r = await box.run(["iv", "export", "--position", "backend", "-o", "-"])
+    expect(r.exitCode).toBe(0)
+    const lines = r.stdout.split("\r\n")
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toStartWith("Ada Lovelace,")
+    const none = await box.run(["iv", "export", "--from", "2027-01-01", "-o", "-"])
+    expect(none.stdout.split("\r\n")).toHaveLength(2)
+  })
+})

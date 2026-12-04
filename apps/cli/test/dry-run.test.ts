@@ -359,6 +359,12 @@ beforeAll(async () => {
       path: `/api/interviews/${interview.id}`,
       body: { experience: { depth: 4 }, jobDescriptionUrl: null },
     },
+    "intesa interview export": {
+      args: ["interview", "export", "-o", join(box.root, "files", "out.csv")],
+      method: "WRITE",
+      path: "out.csv",
+      body: { interviews: 1 },
+    },
     "intesa interview delete": {
       args: ["interview", "delete", interview.id],
       method: "DELETE",
@@ -544,6 +550,7 @@ describe("--dry-run", () => {
     "intesa bug reopen",
     "intesa interview create",
     "intesa interview edit",
+    "intesa interview export",
     "intesa interview delete",
     "intesa api",
     "intesa config set",

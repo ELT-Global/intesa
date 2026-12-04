@@ -3,7 +3,7 @@ name: intesa
 description: Manage Intesa tasks, projects, members, tags, custom fields, task attachments and technical interviews of candidates from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to record, score or look up a candidate's interview, to check what is due, or when a repository has an .intesa.json file.
 compatibility: Requires the intesa CLI (a standalone binary, or Bun 1.4+ to run intesa.js) and network access to an Intesa server.
 metadata:
-  cli-version: "0.2.0"
+  cli-version: "0.3.0"
 ---
 
 # intesa
@@ -129,7 +129,7 @@ INTESA_EDITOR="bun fix-task.ts" intesa task edit WEB-12 --json
 
 ## Interviews
 
-`intesa interview` (alias `iv`) records technical interviews of candidates in the workspace (no project needed): the candidate's name and email, the position and a link to its job description, who took it (`-i`, you by default), when (`--at`: `"YYYY-MM-DD HH:MM"` in local time, an ISO time with an offset, or `now`) and for how long (`-d` minutes), the scores, Markdown notes (`-b`/`-F`) and a resume (`-r`: PDF, .doc, .docx or .odt up to 5 MB). Every score is on a 4-point scale with no neutral middle, typed as the number or the word: `1` poor, `2` fair, `3` good, `4` excellent. `--theory`, `--practical` and `--communication` are required; the seven experience dimensions judge what the candidate has done, not their years, and are optional: leave out what did not come up rather than guessing. Score from what the user tells you, using the rubric below, and ask when a required score is missing. An interview is named by its id, its web link, or the candidate's email or name (a candidate interviewed twice is ambiguous: use the id). JSON adds `average` (of the three core scores) and `experienceAverage` (of the dimensions judged, `null` when none).
+`intesa interview` (alias `iv`) records technical interviews of candidates in the workspace (no project needed): the candidate's name and email, the position and a link to its job description, who took it (`-i`, you by default), when (`--at`: `"YYYY-MM-DD HH:MM"` in local time, an ISO time with an offset, or `now`) and for how long (`-d` minutes), the scores, Markdown notes (`-b`/`-F`) and a resume (`-r`: PDF, .doc, .docx or .odt up to 5 MB). Every score is on a 4-point scale with no neutral middle, typed as the number or the word: `1` poor, `2` fair, `3` good, `4` excellent. `--theory`, `--practical` and `--communication` are required; the seven experience dimensions judge what the candidate has done, not their years, and are optional: leave out what did not come up rather than guessing. Score from what the user tells you, using the rubric below, and ask when a required score is missing. An interview is named by its id, its web link, or the candidate's email or name (a candidate interviewed twice is ambiguous: use the id). JSON adds `average` (of the three core scores) and `experienceAverage` (of the dimensions judged, `null` when none). A resume's `resume.shareUrl` opens it without signing in, so it can go to HR or a hiring manager outside the workspace; replacing or removing the resume ends the link, so share it only when the user asks. `interview export` writes the spreadsheet the web page exports: one row per interview with every score as a number, the notes as plain text and those resume links; it is meant for people, so prefer `list --json` to read interviews yourself.
 
 ```sh
 intesa interview create -n "Ada Lovelace" -e ada@example.com --position "Senior Backend Engineer" --job-url https://jobs.example.com/backend --at "2026-12-01 10:30" -d 60 --theory 4 --practical good --communication 3 --depth 4 --ai 3 -F notes.md -r ada-cv.pdf --json --fields id,url
@@ -137,6 +137,8 @@ intesa interview list --position backend --json --fields candidateName,heldAt,sc
 intesa interview view ada@example.com --json
 intesa interview edit ada@example.com --communication 4 --no-ai --industry 3    # --no-<dimension> clears one
 intesa interview download ada@example.com -o ./resumes    # -o - writes the bytes to stdout
+intesa interview list --from 2026-11-01 --to 2026-11-30 --min-average 3 --json    # filters: --position, --interviewer, --candidate, --from, --to, --min-average, --max-average
+intesa interview export --position backend -o ./hr    # the HR spreadsheet (CSV), same filters; -o - for stdout
 ```
 
 | Score | Flag | 1 Poor | 2 Fair | 3 Good | 4 Excellent |

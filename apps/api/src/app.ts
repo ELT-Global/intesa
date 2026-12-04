@@ -17,7 +17,7 @@ import { fieldRoutes, projectFieldRoutes } from "./routes/custom-fields"
 import { deviceRoutes } from "./routes/device"
 import { workspaceGithubRoutes } from "./routes/github"
 import { homeRoutes } from "./routes/home"
-import { interviewRoutes, workspaceInterviewRoutes } from "./routes/interviews"
+import { interviewRoutes, sharedResumeRoutes, workspaceInterviewRoutes } from "./routes/interviews"
 import { meRoutes } from "./routes/me"
 import { memberRoutes } from "./routes/members"
 import { projectRoutes, workspaceProjectRoutes } from "./routes/projects"
@@ -66,6 +66,8 @@ export function createApp({ db, config, webDist }: AppDeps) {
     .route("/projects", projectBugRoutes(deps))
     .route("/bugs", bugRoutes(deps))
     .route("/interviews", interviewRoutes(deps))
+    // Shareable links: no session, the token in the path is the permission.
+    .route("/shared", sharedResumeRoutes(deps))
     .route("/custom-fields", fieldRoutes(deps))
     .route("/tags", tagRoutes(deps))
     .route("/tasks", taskRoutes(deps))

@@ -313,6 +313,8 @@ export type InterviewResumeTable = {
   size: number
   content: Uint8Array
   updatedAt: string
+  // The token of the resume's shareable link (see interviews/service.ts).
+  shareToken: string
 }
 
 export type Database = {

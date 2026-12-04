@@ -1,4 +1,5 @@
 import { Hono } from "hono"
+import { z } from "zod"
 import { fileResponse, readFile, uploadLimit } from "../artifacts/files"
 import { type AppEnv, requireUser } from "../auth/middleware"
 import { now } from "../db"
@@ -26,33 +27,59 @@ const RESUME_FORMATS = {
   message: "Resumes must be PDF, Word (.doc, .docx) or OpenDocument text (.odt) files.",
 }
 
-export function workspaceInterviewRoutes({ db }: Deps) {
+// `?body=true` adds each interview's notes, for exports.
+const listQuery = z.object({ body: z.enum(["true", "false"]).optional() })
+
+export function workspaceInterviewRoutes({ db, config }: Deps) {
+  const { publicUrl } = config
   return new Hono<AppEnv>()
     .use(requireUser(db))
-    .get("/:workspaceId/interviews", async (c) => {
+    .get("/:workspaceId/interviews", validate("query", listQuery), async (c) => {
       const workspaceId = c.req.param("workspaceId")
       await requireMembership(db, c.var.user.id, workspaceId)
-      return c.json({ interviews: await listInterviews(db, workspaceId) })
+      const body = c.req.valid("query").body === "true"
+      return c.json({ interviews: await listInterviews(db, publicUrl, workspaceId, { body }) })
     })
     .post("/:workspaceId/interviews", validate("json", createInterviewBody), async (c) => {
       const workspaceId = c.req.param("workspaceId")
       await requireMembership(db, c.var.user.id, workspaceId)
       const id = await createInterview(db, c.var.user.id, workspaceId, c.req.valid("json"))
-      return c.json({ interview: await loadInterview(db, id) }, 201)
+      return c.json({ interview: await loadInterview(db, publicUrl, id) }, 201)
     })
 }
 
-export function interviewRoutes({ db }: Deps) {
+/**
+ * A resume by its shareable link, for anyone who has the link: no session, so it can be sent to
+ * people outside the workspace. The token is unguessable and changes when the resume is
+ * replaced; deleting the resume or its interview ends the link.
+ */
+export function sharedResumeRoutes({ db }: Deps) {
+  return new Hono().get("/resumes/:token", async (c) => {
+    const resume = await db
+      .selectFrom("interviewResumes")
+      .select(["name", "mimeType", "size", "content"])
+      .where("shareToken", "=", c.req.param("token"))
+      .executeTakeFirst()
+    if (!resume) throw new ApiError("NOT_FOUND", "This link has expired or never existed")
+    const res = fileResponse(resume)
+    res.headers.set("X-Robots-Tag", "noindex, nofollow")
+    res.headers.set("Referrer-Policy", "no-referrer")
+    return res
+  })
+}
+
+export function interviewRoutes({ db, config }: Deps) {
+  const { publicUrl } = config
   return new Hono<AppEnv>()
     .use(requireUser(db))
     .get("/:interviewId", async (c) => {
       const interview = await requireInterview(db, c.var.user.id, c.req.param("interviewId"))
-      return c.json({ interview: await loadInterview(db, interview.id) })
+      return c.json({ interview: await loadInterview(db, publicUrl, interview.id) })
     })
     .patch("/:interviewId", validate("json", patchInterviewBody), async (c) => {
       const interview = await requireInterview(db, c.var.user.id, c.req.param("interviewId"))
       await updateInterview(db, interview, c.req.valid("json"))
-      return c.json({ interview: await loadInterview(db, interview.id) })
+      return c.json({ interview: await loadInterview(db, publicUrl, interview.id) })
     })
     .delete("/:interviewId", async (c) => {
       const interview = await requireInterview(db, c.var.user.id, c.req.param("interviewId"))
@@ -62,7 +89,7 @@ export function interviewRoutes({ db }: Deps) {
     .put("/:interviewId/resume", uploadLimit, async (c) => {
       const interview = await requireInterview(db, c.var.user.id, c.req.param("interviewId"))
       await setResume(db, interview.id, await readFile(c.req.raw, RESUME_FORMATS))
-      return c.json({ interview: await loadInterview(db, interview.id) })
+      return c.json({ interview: await loadInterview(db, publicUrl, interview.id) })
     })
     .get("/:interviewId/resume", async (c) => {
       const interview = await requireInterview(db, c.var.user.id, c.req.param("interviewId"))
@@ -87,6 +114,6 @@ export function interviewRoutes({ db }: Deps) {
         .set({ updatedAt: now() })
         .where("id", "=", interview.id)
         .execute()
-      return c.json({ interview: await loadInterview(db, interview.id) })
+      return c.json({ interview: await loadInterview(db, publicUrl, interview.id) })
     })
 }

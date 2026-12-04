@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import type { Selectable } from "kysely"
 import { type Db, inTransaction, newId, now } from "../db"
 import type { InterviewTable } from "../db/schema"
@@ -34,7 +35,23 @@ const experienceColumns = (experience: Partial<InterviewExperience> | undefined)
     ]),
   ) as Partial<Record<ExperienceColumn, InterviewRating | null>>
 
-export type ResumeInfo = { name: string; mimeType: string; size: number; updatedAt: string }
+export type ResumeInfo = {
+  name: string
+  mimeType: string
+  size: number
+  updatedAt: string
+  /**
+   * A link that opens the resume without signing in, for people outside the workspace (HR,
+   * hiring managers). Replacing the resume makes a new link; the old one stops working.
+   */
+  shareUrl: string
+}
+
+/** Where a resume's shareable link points: no session needed, only the token. */
+export const sharedResumePath = (token: string) => `/api/shared/resumes/${token}`
+
+/** An unguessable token for a resume's shareable link (192 random bits). */
+export const newShareToken = () => randomBytes(24).toString("base64url")
 
 export type InterviewSummary = {
   id: string
@@ -60,7 +77,7 @@ type Scope = { id: string } | { workspaceId: string }
 
 // One query whatever the number of interviews: each with its interviewer and its resume's
 // details (never its bytes). The most recent interview first.
-async function loadInterviews(db: Db, scope: Scope): Promise<InterviewDetail[]> {
+async function loadInterviews(db: Db, publicUrl: string, scope: Scope): Promise<InterviewDetail[]> {
   let q = db
     .selectFrom("interviews")
     .innerJoin("users", "users.id", "interviews.interviewerId")
@@ -73,6 +90,7 @@ async function loadInterviews(db: Db, scope: Scope): Promise<InterviewDetail[]> 
       "interviewResumes.mimeType as resumeMimeType",
       "interviewResumes.size as resumeSize",
       "interviewResumes.updatedAt as resumeUpdatedAt",
+      "interviewResumes.shareToken as resumeShareToken",
     ])
   q =
     "id" in scope
@@ -103,12 +121,13 @@ async function loadInterviews(db: Db, scope: Scope): Promise<InterviewDetail[]> 
       EXPERIENCE_DIMENSIONS.map((d) => [d, r[experienceColumn(d)] as InterviewRating | null]),
     ) as InterviewExperience,
     resume:
-      r.resumeName && r.resumeMimeType && r.resumeUpdatedAt
+      r.resumeName && r.resumeMimeType && r.resumeUpdatedAt && r.resumeShareToken
         ? {
             name: r.resumeName,
             mimeType: r.resumeMimeType,
             size: Number(r.resumeSize),
             updatedAt: r.resumeUpdatedAt,
+            shareUrl: `${publicUrl}${sharedResumePath(r.resumeShareToken)}`,
           }
         : null,
     createdAt: r.createdAt,
@@ -117,14 +136,25 @@ async function loadInterviews(db: Db, scope: Scope): Promise<InterviewDetail[]> 
   }))
 }
 
-export async function loadInterview(db: Db, id: string): Promise<InterviewDetail> {
-  const [interview] = await loadInterviews(db, { id })
+export async function loadInterview(
+  db: Db,
+  publicUrl: string,
+  id: string,
+): Promise<InterviewDetail> {
+  const [interview] = await loadInterviews(db, publicUrl, { id })
   if (!interview) throw new ApiError("NOT_FOUND", "Interview not found")
   return interview
 }
 
-export async function listInterviews(db: Db, workspaceId: string): Promise<InterviewSummary[]> {
-  return (await loadInterviews(db, { workspaceId })).map(({ body: _body, ...summary }) => summary)
+/** The workspace's interviews; their notes only when asked for (exports), since they are long. */
+export async function listInterviews(
+  db: Db,
+  publicUrl: string,
+  workspaceId: string,
+  opts: { body?: boolean } = {},
+): Promise<(InterviewSummary & { body?: string | null })[]> {
+  const interviews = await loadInterviews(db, publicUrl, { workspaceId })
+  return opts.body ? interviews : interviews.map(({ body: _body, ...summary }) => summary)
 }
 
 // Authorization for interview-scoped routes (member of its workspace, else NOT_FOUND).
@@ -222,7 +252,8 @@ export function setResume(
   interviewId: string,
   file: { name: string; mimeType: string; size: number; content: Buffer },
 ) {
-  const row = { ...file, updatedAt: now() }
+  // A new resume gets a new shareable link, so links to the one it replaces stop working.
+  const row = { ...file, updatedAt: now(), shareToken: newShareToken() }
   return inTransaction(db, async (trx) => {
     await trx
       .insertInto("interviewResumes")

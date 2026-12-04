@@ -1,8 +1,18 @@
 import { MarkdownEditor } from "@intesa/markdown-editor"
 import { useQuery } from "@tanstack/react-query"
-import { ChevronDown, Download, ExternalLink, FileText, Paperclip, Trash2, X } from "lucide-react"
+import {
+  ChevronDown,
+  Download,
+  ExternalLink,
+  FileText,
+  Link2,
+  Paperclip,
+  Trash2,
+  X,
+} from "lucide-react"
 import { type FormEvent, useId, useRef, useState } from "react"
 import { ConfirmDialog } from "@/components/members/confirm-dialog"
+import { notify } from "@/components/mutation-error-notice"
 import { ErrorState, errorMessage } from "@/components/page"
 import { Skeleton } from "@/components/skeleton"
 import { filterPeople, PersonOption, PickerPopover } from "@/components/tasks/picker-popover"
@@ -192,9 +202,13 @@ function InterviewForm({
     resume === "remove"
       ? null
       : resume
-        ? { name: resume.file.name, url: null }
+        ? { name: resume.file.name, url: null, shareUrl: null }
         : interview?.resume
-          ? { name: interview.resume.name, url: resumeUrl(interview.id) }
+          ? {
+              name: interview.resume.name,
+              url: resumeUrl(interview.id),
+              shareUrl: interview.resume.shareUrl,
+            }
           : null
 
   function submit(e: FormEvent) {
@@ -486,12 +500,21 @@ function InterviewForm({
   )
 }
 
+async function copyShareLink(url: string) {
+  try {
+    await navigator.clipboard.writeText(url)
+    notify("Copied the resume's share link")
+  } catch {
+    notify("Could not copy to the clipboard.", "error")
+  }
+}
+
 function ResumeField({
   resume,
   onPick,
   onRemove,
 }: {
-  resume: { name: string; url: string | null } | null
+  resume: { name: string; url: string | null; shareUrl: string | null } | null
   onPick: () => void
   onRemove: () => void
 }) {
@@ -515,6 +538,19 @@ function ResumeField({
           ) : (
             <span className="text-xs text-muted-foreground">Uploads on save</span>
           )}
+          {resume.shareUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon
+              aria-label="Copy share link"
+              title="Copy a link that opens the resume without signing in"
+              onClick={() => void copyShareLink(resume.shareUrl as string)}
+            >
+              <Link2 />
+            </Button>
+          )}
           <Button type="button" variant="ghost" size="sm" onClick={onPick}>
             Replace
           </Button>
@@ -535,7 +571,10 @@ function ResumeField({
           Attach resume
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">PDF, Word or OpenDocument, up to 5 MB.</p>
+      <p className="text-xs text-muted-foreground">
+        PDF, Word or OpenDocument, up to 5 MB. Its share link opens it without signing in; replacing
+        or removing the resume ends the link.
+      </p>
     </div>
   )
 }

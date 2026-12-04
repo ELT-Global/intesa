@@ -1201,3 +1201,72 @@ describe.each(targets)("migration 0017 (user avatars) on %s", (_name, open) => {
     await close()
   })
 })
+
+describe.each(targets)("migration 0019 (resume share links) on %s", (_name, open) => {
+  test("gives every existing resume its own share token", async () => {
+    const { db, migrator, close } = await open()
+    expect((await migrator.migrateTo("0018_interviews")).error).toBeUndefined()
+    const ts = "2026-01-01T00:00:00.000Z"
+    await db
+      .insertInto("users")
+      .values({
+        id: "u",
+        name: "U",
+        email: "u@x.com",
+        totpEnabled: 0,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .execute()
+    await db
+      .insertInto("workspaces")
+      .values({ id: "w", name: "W", slug: "w", createdAt: ts, updatedAt: ts })
+      .execute()
+    const interview = {
+      workspaceId: "w",
+      kind: "technical" as const,
+      candidateName: "C",
+      candidateEmail: "c@x.com",
+      position: "Engineer",
+      interviewerId: "u",
+      heldAt: ts,
+      durationMinutes: 30,
+      theoryScore: 3,
+      practicalScore: 3,
+      communicationScore: 3,
+      createdBy: "u",
+      createdAt: ts,
+      updatedAt: ts,
+    }
+    await db
+      .insertInto("interviews")
+      .values([
+        { ...interview, id: "a" },
+        { ...interview, id: "b" },
+      ])
+      .execute()
+    const resume = {
+      mimeType: "application/pdf",
+      size: 1,
+      content: new Uint8Array([37]),
+      updatedAt: ts,
+    }
+    // Inserted as the table was before the column existed.
+    for (const interviewId of ["a", "b"]) {
+      await sql`insert into interview_resumes (interview_id, name, mime_type, size, content, updated_at)
+        values (${interviewId}, 'cv.pdf', ${resume.mimeType}, ${resume.size}, ${resume.content}, ${ts})`.execute(
+        db,
+      )
+    }
+
+    expect((await migrator.migrateToLatest()).error).toBeUndefined()
+
+    const tokens = (
+      await db.selectFrom("interviewResumes").select("shareToken").orderBy("interviewId").execute()
+    ).map((r) => r.shareToken)
+    expect(tokens).toHaveLength(2)
+    for (const token of tokens) expect(token).toMatch(/^[\w-]{32}$/)
+    expect(tokens[0]).not.toBe(tokens[1])
+    await close()
+  })
+})

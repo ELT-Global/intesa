@@ -270,12 +270,13 @@ intesa bug reopen WEB-B3 -T "Login fails again" -a @me --priority high
 - `intesa interview create` (alias new): Record a technical interview
 - `intesa interview edit <interview>`: Change an interview
 - `intesa interview download <interview>`: Download an interview's resume
+- `intesa interview export`: Export interviews as a CSV spreadsheet for HR
 - `intesa interview delete <interview>`: Delete an interview
 
 ```sh
 intesa interview list
 intesa interview list --position backend --json --fields candidateName,heldAt,average
-intesa iv ls --interviewer @me
+intesa iv ls --interviewer @me --from 2026-11-01 --min-average 3
 intesa interview view ada@example.com
 intesa iv view 3aa90503-37f8-49de-a2c3-9b0a9e5294ac --json
 intesa interview create -n "Ada Lovelace" -e ada@example.com --position "Backend Engineer" --at "2026-12-01 10:30" -d 60 --theory 4 --practical good --communication 3
@@ -284,6 +285,9 @@ intesa interview edit ada@example.com --communication 4 --industry 3
 intesa iv edit 3aa90503-37f8-49de-a2c3-9b0a9e5294ac --no-ai --resume cv-v2.pdf
 intesa interview download ada@example.com
 intesa iv download ada@example.com -o ~/Downloads --force
+intesa interview export
+intesa interview export --position backend --from 2026-11-01 -o ~/Downloads
+intesa iv export --min-average 3 -o - > shortlist.csv
 intesa interview delete ada@example.com
 intesa iv delete <id> --yes
 ```

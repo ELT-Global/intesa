@@ -9,12 +9,15 @@ import {
   INTERVIEW_RUBRIC,
   type InterviewCriterion,
   type InterviewRating,
+  interviewsCsv,
+  interviewsCsvName,
+  isRealDate,
 } from "@intesa/api/schemas"
 import { relativeTime } from "@intesa/task-query"
 import { z } from "zod"
 import { checkFile } from "../client/artifacts"
 import { people } from "../client/candidates"
-import type { Http } from "../client/http"
+import { dryRunWrite, type Http } from "../client/http"
 import { links } from "../client/links"
 import { pickOne, resolver } from "../client/resolve"
 import { confirmDestructive } from "../io/prompt"
@@ -144,13 +147,93 @@ async function uploadResume(http: Http, interviewId: string, file: { path: strin
 
 // --- Loading -------------------------------------------------------------------------------
 
-async function listInterviews(ctx: Ctx) {
+// With `body`, each interview's notes too (exports).
+async function listInterviews(ctx: Ctx, opts: { body?: boolean } = {}) {
   const { id: workspaceId } = await resolver(ctx).workspace()
   const { client } = await ctx.http()
   const res = await client.api.workspaces[":workspaceId"].interviews.$get({
     param: { workspaceId },
+    query: opts.body ? { body: "true" } : {},
   })
   return (await res.json()).interviews
+}
+
+// --- Filters (list and export) ---------------------------------------------------------------
+
+const averageFlag = (description: string) =>
+  z.number().min(1).max(4).optional().meta({ placeholder: "1-4", description })
+
+const filterFlags = {
+  position: z
+    .string()
+    .optional()
+    .meta({ placeholder: "text", description: "Only positions containing this text" }),
+  interviewer: z.string().optional().meta({
+    placeholder: "person",
+    description: "Only interviews taken by this person: @me, an email or a name",
+    complete: people,
+  }),
+  candidate: z.string().optional().meta({
+    placeholder: "text",
+    description: "Only candidates whose name or email contains this text",
+  }),
+  from: z.string().optional().meta({
+    placeholder: "YYYY-MM-DD",
+    description: "Only interviews held on or after this day (local time)",
+  }),
+  to: z.string().optional().meta({
+    placeholder: "YYYY-MM-DD",
+    description: "Only interviews held on or before this day (local time)",
+  }),
+  minAverage: averageFlag(
+    "Only interviews whose Theory, Practical and Communication average at least this",
+  ),
+  maxAverage: averageFlag(
+    "Only interviews whose Theory, Practical and Communication average at most this",
+  ),
+}
+
+type FilterFlags = {
+  position?: string
+  interviewer?: string
+  candidate?: string
+  from?: string
+  to?: string
+  minAverage?: number
+  maxAverage?: number
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0")
+// The local calendar day an interview was held on, as --from and --to compare it.
+const localDay = (iso: string) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
+// The workspace's interviews that pass the filters, the most recent first. Every flag is
+// checked before anything is fetched.
+async function filtered(ctx: Ctx, flags: FilterFlags, opts: { body?: boolean } = {}) {
+  for (const flag of ["from", "to"] as const) {
+    const value = flags[flag]
+    if (value !== undefined && !isRealDate(value))
+      throw usageError(`invalid value "${value}" for --${flag}: expected a date as YYYY-MM-DD`)
+  }
+  const interviewerId = flags.interviewer ? (await userIds(ctx, [flags.interviewer]))[0] : undefined
+  const has = (text: string, part?: string) =>
+    part === undefined || text.toLowerCase().includes(part.toLowerCase())
+  return (await listInterviews(ctx, opts)).filter((i) => {
+    const day = localDay(i.heldAt)
+    const average = mean(Object.values(i.scores)) as number
+    return (
+      has(i.position, flags.position) &&
+      (has(i.candidateName, flags.candidate) || has(i.candidateEmail, flags.candidate)) &&
+      (interviewerId === undefined || i.interviewer.id === interviewerId) &&
+      (flags.from === undefined || day >= flags.from) &&
+      (flags.to === undefined || day <= flags.to) &&
+      (flags.minAverage === undefined || average >= flags.minAverage) &&
+      (flags.maxAverage === undefined || average <= flags.maxAverage)
+    )
+  })
 }
 
 async function getInterview(ctx: Ctx, id: string) {
@@ -261,42 +344,15 @@ const list = defineCommand({
     "List the workspace's interviews, the most recent first. Text output shows Theory,\n" +
     "Practical and Communication as T P C with their average, and the average of the\n" +
     "experience dimensions judged. --json adds `average`, `experienceAverage` and `url`.",
-  flags: z.object({
-    position: z
-      .string()
-      .optional()
-      .meta({ placeholder: "text", description: "Only positions containing this text" }),
-    interviewer: z.string().optional().meta({
-      placeholder: "person",
-      description: "Only interviews taken by this person: @me, an email or a name",
-      complete: people,
-    }),
-    candidate: z.string().optional().meta({
-      placeholder: "text",
-      description: "Only candidates whose name or email contains this text",
-    }),
-  }),
+  flags: z.object(filterFlags),
   context: ["workspace"],
   output: "interview",
   examples: [
     "intesa interview list",
     "intesa interview list --position backend --json --fields candidateName,heldAt,average",
-    "intesa iv ls --interviewer @me",
+    "intesa iv ls --interviewer @me --from 2026-11-01 --min-average 3",
   ],
-  async run(ctx, _args, flags) {
-    const interviewerId = flags.interviewer
-      ? (await userIds(ctx, [flags.interviewer]))[0]
-      : undefined
-    const has = (text: string, part?: string) =>
-      part === undefined || text.toLowerCase().includes(part.toLowerCase())
-    const found = (await listInterviews(ctx)).filter(
-      (i) =>
-        has(i.position, flags.position) &&
-        (has(i.candidateName, flags.candidate) || has(i.candidateEmail, flags.candidate)) &&
-        (interviewerId === undefined || i.interviewer.id === interviewerId),
-    )
-    return shown(ctx, found)
-  },
+  run: async (ctx, _args, flags) => shown(ctx, await filtered(ctx, flags)),
   human: (ctx, interviews) =>
     formatTable(listRows(ctx, interviews), LIST_COLUMNS, {
       tty: ctx.mode.tty,
@@ -595,6 +651,60 @@ const download = defineCommand({
   human: () => "",
 })
 
+const exportCsv = defineCommand({
+  name: "export",
+  summary: "Export interviews as a CSV spreadsheet for HR",
+  description:
+    "Write the interviews that pass the filters (the same as `list`) as a CSV spreadsheet, the\n" +
+    "one the web page exports: candidate, email, position and job link, interviewer, date and\n" +
+    "time (local), duration, every score as a number (1 Poor to 4 Excellent) with the\n" +
+    "averages, the notes as plain text, the resume's shareable link (it opens without signing\n" +
+    "in) and the interview's web link. UTF-8 with a byte-order mark, for Excel. Saved to\n" +
+    "./interviews-<workspace>-<date>.csv, to --output PATH (a directory receives it under that\n" +
+    "name), or with `-o -` written to stdout. An existing file is never replaced without --force.",
+  flags: z.object({
+    ...filterFlags,
+    output: z.string().optional().meta({
+      short: "o",
+      placeholder: "path",
+      description: "Where to save it (- for stdout); default ./interviews-<workspace>-<date>.csv",
+    }),
+    force: z.boolean().default(false).meta({ description: "Replace an existing file" }),
+  }),
+  context: ["workspace"],
+  output: "interviewExport",
+  examples: [
+    "intesa interview export",
+    "intesa interview export --position backend --from 2026-11-01 -o ~/Downloads",
+    "intesa iv export --min-average 3 -o - > shortlist.csv",
+  ],
+  async run(ctx, _args, flags) {
+    const interviews = await shown(ctx, await filtered(ctx, flags, { body: true }))
+    const csv = interviewsCsv(interviews)
+    if (flags.output === "-") {
+      ctx.stdout(csv)
+      return
+    }
+    const { slug } = await resolver(ctx).workspace()
+    const name = interviewsCsvName(slug)
+    let path = resolve(ctx.cwd, flags.output ?? name)
+    if (isDirectory(path)) path = join(path, name)
+    if (!flags.force && (await Bun.file(path).exists())) {
+      throw new CliError(`${path} already exists`, {
+        code: "CONFLICT",
+        exitCode: 6,
+        hint: "Pass --force to replace it, or -o to choose another path.",
+      })
+    }
+    if (ctx.globals.dryRun) dryRunWrite(ctx, path, { interviews: interviews.length })
+    await Bun.write(path, csv)
+    const count = `${interviews.length} interview${interviews.length === 1 ? "" : "s"}`
+    ctx.done(`Exported ${count} to ${path}`)
+    return { path, count: interviews.length }
+  },
+  human: () => "",
+})
+
 const remove = defineCommand({
   name: "delete",
   summary: "Delete an interview",
@@ -630,10 +740,11 @@ export default defineGroup({
     "Theory, Practical and Communication are required; the experience dimensions\n" +
     "(Architecture, Depth, Breadth, Currency, Passion, AI, Industry) are optional. An\n" +
     "interview is named by its id, its web link, or the candidate's email or name.",
-  commands: [list, view, create, edit, download, remove],
+  commands: [list, view, create, edit, download, exportCsv, remove],
   examples: [
     "intesa interview list",
     "intesa iv view ada@example.com",
+    "intesa iv export --position backend -o ~/Downloads",
     'intesa iv create -n "Ada Lovelace" -e ada@example.com --position "Backend Engineer" --at now -d 60 --theory 4 --practical 3 --communication 4',
   ],
 })

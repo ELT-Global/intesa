@@ -1,15 +1,15 @@
 import { nextSort, orderBy, type Sort } from "@intesa/task-query"
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ExternalLink, FileText, Plus, Search } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Download, ExternalLink, FileText, Plus, Search, X } from "lucide-react"
+import { useState } from "react"
 import { InterviewSheet } from "@/components/interviews/interview-sheet"
 import { AverageScore, ScoreBadge } from "@/components/interviews/score"
 import { EmptyState, ErrorState, PageTitle } from "@/components/page"
 import { RowsSkeleton } from "@/components/skeleton"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Input, Select } from "@/components/ui/input"
 import { Panel } from "@/components/ui/panel"
 import {
   tableCell as cell,
@@ -29,15 +29,35 @@ import {
   RATING_LABELS,
   RUBRIC,
   resumeUrl,
+  useExportInterviews,
 } from "@/lib/interviews"
 import { workspacesQuery } from "@/lib/queries"
 import { dateTime, shortDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
+// Filters live in the URL, so a filtered list can be bookmarked or sent to someone.
+type Filters = {
+  position?: string
+  interviewer?: string
+  from?: string
+  to?: string
+  score?: ScoreFilter
+}
+type ScoreFilter = "leans-yes" | "leans-no"
+type RouteSearch = Filters & { interview?: string }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const text = (v: unknown) => (typeof v === "string" && v ? v : undefined)
+const day = (v: unknown) => (typeof v === "string" && DAY.test(v) ? v : undefined)
+
 export const Route = createFileRoute("/_app/w/$slug/interviews")({
-  validateSearch: (search: Record<string, unknown>): { interview?: string } => ({
-    interview:
-      typeof search.interview === "string" && search.interview ? search.interview : undefined,
+  validateSearch: (search: Record<string, unknown>): RouteSearch => ({
+    interview: text(search.interview),
+    position: text(search.position),
+    interviewer: text(search.interviewer),
+    from: day(search.from),
+    to: day(search.to),
+    score: search.score === "leans-yes" || search.score === "leans-no" ? search.score : undefined,
   }),
   staticData: { title: "Interviews", wide: true },
   head: () => ({ meta: [{ title: "Interviews · Intesa" }] }),
@@ -77,9 +97,30 @@ const compareInterviews = (sort: Sort<SortKey>) =>
     }
   }, sort.dir)
 
+// The local calendar day an interview was held on, to compare with the date filters.
+const localDay = (iso: string) => {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+// The three core scores' mean leans yes at 3 or more, no below: the scale has no middle.
+function matchesFilters(i: InterviewSummary, f: Filters) {
+  const held = localDay(i.heldAt)
+  const average = averageScore(i.scores) ?? 0
+  return (
+    (!f.position || i.position === f.position) &&
+    (!f.interviewer || i.interviewer.id === f.interviewer) &&
+    (!f.from || held >= f.from) &&
+    (!f.to || held <= f.to) &&
+    (!f.score || (f.score === "leans-yes" ? average >= 3 : average < 3))
+  )
+}
+
 function InterviewsPage() {
   const { slug } = Route.useParams()
-  const { interview } = Route.useSearch()
+  const { interview, ...filters } = Route.useSearch()
+  const filtering = Object.values(filters).some(Boolean)
   const navigate = useNavigate({ from: Route.fullPath })
   const { data: workspaces } = useSuspenseQuery(workspacesQuery)
   const workspace = workspaces.find((w) => w.slug === slug)
@@ -89,10 +130,14 @@ function InterviewsPage() {
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort<SortKey> | null>(null)
   // Unsorted, the API's order: the most recent first.
-  const rows = useMemo(() => {
-    const matching = interviews?.filter((i) => interviewMatches(i, search))
-    return sort ? matching?.sort(compareInterviews(sort)) : matching
-  }, [interviews, search, sort])
+  const matching = interviews?.filter(
+    (i) => matchesFilters(i, filters) && interviewMatches(i, search),
+  )
+  const rows = sort ? matching?.sort(compareInterviews(sort)) : matching
+  const exportCsv = useExportInterviews(workspaceId, slug)
+
+  const setFilters = (next: Filters) =>
+    void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
 
   const open = (id: string | null) =>
     void navigate({
@@ -108,15 +153,27 @@ function InterviewsPage() {
         title="Interviews."
         description="Technical interviews with candidates: who took them, how they scored, and their resumes."
         actions={
-          <Button variant="primary" size="sm" onClick={() => open("new")}>
-            <Plus />
-            New interview
-          </Button>
+          <>
+            <Button
+              size="sm"
+              disabled={!rows?.length}
+              pending={exportCsv.isPending}
+              title="A spreadsheet of the interviews shown, with every score, the notes and shareable resume links"
+              onClick={() => rows && exportCsv.mutate(rows.map((i) => i.id))}
+            >
+              <Download />
+              Export CSV
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => open("new")}>
+              <Plus />
+              New interview
+            </Button>
+          </>
         }
       />
       {interviews && interviews.length > 0 && (
-        <div className="mb-3 flex items-center gap-2">
-          <div className="relative min-w-0 flex-1 sm:max-w-80">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full shrink-0 sm:w-64">
             <Search
               aria-hidden
               className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -130,6 +187,32 @@ function InterviewsPage() {
               className="h-7 pl-8 text-[13px] pointer-coarse:h-9"
             />
           </div>
+          <InterviewFilters interviews={interviews} filters={filters} onChange={setFilters} />
+          {filtering && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setFilters({
+                  position: undefined,
+                  interviewer: undefined,
+                  from: undefined,
+                  to: undefined,
+                  score: undefined,
+                })
+              }
+            >
+              <X />
+              Clear filters
+            </Button>
+          )}
+          {rows && (
+            <span role="status" className="ml-auto text-xs text-muted-foreground tabular-nums">
+              {rows.length === interviews.length
+                ? `${rows.length} interview${rows.length === 1 ? "" : "s"}`
+                : `${rows.length} of ${interviews.length}`}
+            </span>
+          )}
         </div>
       )}
       {query.isError ? (
@@ -142,7 +225,10 @@ function InterviewsPage() {
           body="Record a technical interview to keep its scores, notes and the candidate's resume together."
         />
       ) : rows.length === 0 ? (
-        <EmptyState title="No matching interviews." body="Try a different search, or clear it." />
+        <EmptyState
+          title="No matching interviews."
+          body="Try a different search or other filters, or clear them."
+        />
       ) : (
         <Panel>
           {/* relative: keeps the cells' sr-only text inside this scroller */}
@@ -177,6 +263,83 @@ function InterviewsPage() {
         onClose={() => open(null)}
         onCreated={(id) => open(id)}
       />
+    </>
+  )
+}
+
+const filterSelect = "h-7 w-auto max-w-52 text-[13px] pointer-coarse:h-9"
+
+function InterviewFilters({
+  interviews,
+  filters,
+  onChange,
+}: {
+  interviews: InterviewSummary[]
+  filters: Filters
+  onChange: (next: Filters) => void
+}) {
+  // What to choose from: the positions and interviewers these interviews have.
+  const positions = [...new Set(interviews.map((i) => i.position))].sort()
+  const interviewers = [
+    ...new Map(interviews.map((i) => [i.interviewer.id, i.interviewer.name])).entries(),
+  ].sort((a, b) => a[1].localeCompare(b[1]))
+  return (
+    <>
+      <Select
+        aria-label="Position"
+        value={filters.position ?? ""}
+        onChange={(e) => onChange({ position: e.target.value || undefined })}
+        className={filterSelect}
+      >
+        <option value="">All positions</option>
+        {positions.map((p) => (
+          <option key={p} value={p}>
+            {p}
+          </option>
+        ))}
+      </Select>
+      <Select
+        aria-label="Interviewer"
+        value={filters.interviewer ?? ""}
+        onChange={(e) => onChange({ interviewer: e.target.value || undefined })}
+        className={filterSelect}
+      >
+        <option value="">Any interviewer</option>
+        {interviewers.map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </Select>
+      <Select
+        aria-label="Scores"
+        value={filters.score ?? ""}
+        onChange={(e) => onChange({ score: (e.target.value || undefined) as ScoreFilter })}
+        className={filterSelect}
+      >
+        <option value="">Any average</option>
+        <option value="leans-yes">Average 3 or more</option>
+        <option value="leans-no">Average under 3</option>
+      </Select>
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Input
+          type="date"
+          aria-label="Held from"
+          value={filters.from ?? ""}
+          max={filters.to}
+          onChange={(e) => onChange({ from: e.target.value || undefined })}
+          className="h-7 w-auto text-[13px] pointer-coarse:h-9"
+        />
+        to
+        <Input
+          type="date"
+          aria-label="Held until"
+          value={filters.to ?? ""}
+          min={filters.from}
+          onChange={(e) => onChange({ to: e.target.value || undefined })}
+          className="h-7 w-auto text-[13px] pointer-coarse:h-9"
+        />
+      </span>
     </>
   )
 }

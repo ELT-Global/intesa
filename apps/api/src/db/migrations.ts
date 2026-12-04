@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { generateNKeysBetween } from "fractional-indexing"
 import { type ColumnDefinitionBuilder, type Kysely, SqliteAdapter, sql } from "kysely"
 import type { Migration } from "kysely/migration"
@@ -938,6 +938,30 @@ const interviews: Migration = {
   },
 }
 
+// A resume can be shared by link with people outside the workspace. The link carries a random
+// token, unique per resume and replaced with it; existing resumes get one now.
+const resumeShareLinks: Migration = {
+  async up(db) {
+    await atomically(db, async (trx) => {
+      await trx.schema.alterTable("interview_resumes").addColumn("share_token", text).execute()
+      const resumes = await trx.selectFrom("interviewResumes").select("interviewId").execute()
+      for (const { interviewId } of resumes) {
+        await trx
+          .updateTable("interviewResumes")
+          .set({ shareToken: randomBytes(24).toString("base64url") })
+          .where("interviewId", "=", interviewId)
+          .execute()
+      }
+      await trx.schema
+        .createIndex("interview_resumes_share_token")
+        .on("interview_resumes")
+        .column("share_token")
+        .unique()
+        .execute()
+    })
+  },
+}
+
 export const migrations: Record<string, Migration> = {
   "0001_initial": initial,
   "0002_tag_name_unique": tagNameIndex,
@@ -957,4 +981,5 @@ export const migrations: Record<string, Migration> = {
   "0016_github_commit_fingerprints": githubCommitFingerprints,
   "0017_user_avatars": userAvatars,
   "0018_interviews": interviews,
+  "0019_resume_share_links": resumeShareLinks,
 }

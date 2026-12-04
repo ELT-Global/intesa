@@ -69,9 +69,10 @@ const PARITY: { web: string; cli: string[] }[] = [
   },
   { web: "Task panel: bug", cli: ["task view"] },
   {
-    web: "Interviews: list, record, edit, resume, delete",
+    web: "Interviews: list, filter, record, edit, resume, export, delete",
     cli: [
       "interview list",
+      "interview export",
       "interview view",
       "interview create",
       "interview edit",

@@ -196,6 +196,8 @@ export const FIELD_SETS = {
     columns: ["heldAt", "candidateName", "position", "average"],
     quiet: "id",
   },
+  // `interview export`: where the spreadsheet went and how many interviews it holds.
+  interviewExport: { fields: ["path", "count"], quiet: "path" },
   // `interview download`: the resume and where it went.
   interviewResume: {
     fields: ["id", "name", "mimeType", "size", "updatedAt", "path"],

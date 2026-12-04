@@ -110,6 +110,7 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "artifact download": "destructive",
   "artifact replace": "destructive",
   "interview download": "destructive",
+  "interview export": "destructive",
 }
 
 // Inputs that name a local file the command reads or writes.

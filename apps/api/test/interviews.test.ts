@@ -222,4 +222,65 @@ describe("interviews", () => {
     await owner.call("DELETE", `/api/interviews/${id}`)
     expect(await t.db.selectFrom("interviewResumes").selectAll().execute()).toEqual([])
   })
+
+  test("a resume's shareable link opens it without signing in, until it is replaced", async () => {
+    const t = await createTestApp()
+    const { owner, workspaceId, input } = await setup(t)
+    const { body } = await owner.call("POST", `/api/workspaces/${workspaceId}/interviews`, input)
+    const id = body.interview.id
+
+    const first = (
+      (await (await uploadResume(owner, id)).json()) as {
+        interview: { resume: { shareUrl: string } }
+      }
+    ).interview.resume.shareUrl
+    expect(first).toMatch(/^http:\/\/localhost:3000\/api\/shared\/resumes\/[\w-]{32}$/)
+    const path = new URL(first).pathname
+
+    // No session at all: the token is the permission.
+    const shared = await t.app.request(path)
+    expect(shared.status).toBe(200)
+    expect(await shared.text()).toBe(PDF)
+    expect(shared.headers.get("content-type")).toBe("application/pdf")
+    expect(shared.headers.get("x-robots-tag")).toContain("noindex")
+    expect((await t.app.request("/api/shared/resumes/not-a-token")).status).toBe(404)
+
+    // Members see the same link in lists.
+    const list = await owner.call("GET", `/api/workspaces/${workspaceId}/interviews`)
+    expect(list.body.interviews[0].resume.shareUrl).toBe(first)
+
+    // A new resume is a new link; the old one stops working.
+    const next = (
+      (await (
+        await uploadResume(
+          owner,
+          id,
+          `${PDF}% v2
+`,
+          "cv2.pdf",
+        )
+      ).json()) as {
+        interview: { resume: { shareUrl: string } }
+      }
+    ).interview.resume.shareUrl
+    expect(next).not.toBe(first)
+    expect((await t.app.request(path)).status).toBe(404)
+    expect((await t.app.request(new URL(next).pathname)).status).toBe(200)
+
+    await owner.call("DELETE", `/api/interviews/${id}/resume`)
+    expect((await t.app.request(new URL(next).pathname)).status).toBe(404)
+  })
+
+  test("lists include the notes only when asked, for exports", async () => {
+    const t = await createTestApp()
+    const { owner, workspaceId, input } = await setup(t)
+    await owner.call("POST", `/api/workspaces/${workspaceId}/interviews`, {
+      ...input,
+      body: "Notes",
+    })
+    const url = `/api/workspaces/${workspaceId}/interviews`
+    expect((await owner.call("GET", url)).body.interviews[0]).not.toHaveProperty("body")
+    expect((await owner.call("GET", `${url}?body=true`)).body.interviews[0].body).toBe("Notes")
+    expect((await owner.call("GET", `${url}?body=yes`)).status).toBe(400)
+  })
 })

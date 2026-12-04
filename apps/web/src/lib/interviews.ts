@@ -1,4 +1,4 @@
-import type { InterviewRating } from "@intesa/api/schemas"
+import { type InterviewRating, interviewsCsv, interviewsCsvName } from "@intesa/api/schemas"
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query"
 import type { InferResponseType } from "hono/client"
 import { client, unwrap } from "./api"
@@ -37,7 +37,7 @@ export const interviewsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: interviewKeys.list(workspaceId),
     queryFn: async () =>
-      (await unwrap(workspaceInterviews.$get({ param: { workspaceId } }))).interviews,
+      (await unwrap(workspaceInterviews.$get({ param: { workspaceId }, query: {} }))).interviews,
   })
 
 export const interviewQuery = (interviewId: string) =>
@@ -115,6 +115,37 @@ export function useDeleteInterview(workspaceId: string) {
     onSuccess: (_, interviewId) => {
       qc.removeQueries({ queryKey: interviewKeys.detail(interviewId) })
       return qc.invalidateQueries({ queryKey: interviewKeys.list(workspaceId) })
+    },
+  })
+}
+
+/**
+ * Saves the interviews with these ids, in this order, as the HR spreadsheet (the same one
+ * `intesa interview export` writes): every score, the notes and the resume's shareable link.
+ */
+export function useExportInterviews(workspaceId: string, slug: string) {
+  return useMutation({
+    meta: { errorNotice: "Could not export the interviews." },
+    mutationFn: async (ids: string[]) => {
+      // The list without notes is what the page shows; the export needs them.
+      const { interviews } = await unwrap(
+        workspaceInterviews.$get({ param: { workspaceId }, query: { body: "true" } }),
+      )
+      const byId = new Map(interviews.map((i) => [i.id, i]))
+      const origin = window.location.origin
+      const rows = ids.flatMap((id) => {
+        const i = byId.get(id)
+        return i
+          ? [{ ...i, url: `${origin}/w/${slug}/interviews?interview=${encodeURIComponent(id)}` }]
+          : []
+      })
+      const blob = new Blob([interviewsCsv(rows)], { type: "text/csv;charset=utf-8" })
+      const link = document.createElement("a")
+      link.href = URL.createObjectURL(blob)
+      link.download = interviewsCsvName(slug)
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 0)
+      return rows.length
     },
   })
 }
