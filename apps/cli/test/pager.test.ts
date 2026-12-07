@@ -206,8 +206,18 @@ describe("pagerCommand", () => {
   })
 
   test("with nothing set: less where there is one, never on Windows", () => {
-    expect(pagerCommand({ env: {}, platform: "linux", hasLess: true })).toEqual(["less"])
-    expect(pagerCommand({ env: {}, platform: "linux", hasLess: false })).toBeUndefined()
-    expect(pagerCommand({ env: {}, platform: "win32", hasLess: true })).toBeUndefined()
+    const env = { TERM: "xterm-256color" }
+    expect(pagerCommand({ env, platform: "linux", hasLess: true })).toEqual(["less"])
+    expect(pagerCommand({ env, platform: "linux", hasLess: false })).toBeUndefined()
+    expect(pagerCommand({ env, platform: "win32", hasLess: true })).toBeUndefined()
+  })
+
+  test("less is not assumed on a terminal it cannot drive; a chosen pager still runs", () => {
+    for (const env of [{}, { TERM: "" }, { TERM: "dumb" }]) {
+      expect(pagerCommand({ env, platform: "linux", hasLess: true })).toBeUndefined()
+    }
+    expect(pagerCommand({ env: { TERM: "dumb", PAGER: "less" }, platform: "linux" })).toEqual([
+      "less",
+    ])
   })
 })

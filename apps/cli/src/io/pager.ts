@@ -6,7 +6,8 @@ import { personPresent } from "./prompt"
 // The pager command. INTESA_PAGER is set for intesa alone, so it wins over the `pager` config
 // key, which wins over PAGER; the first one that is set decides, and an empty value or `cat`
 // means no pager. With none set, `less` on platforms that have one (Windows has no pager
-// worth assuming).
+// worth assuming), on a terminal it can drive: with TERM unset or `dumb` it stops to warn and
+// waits for Enter, so the output is printed instead (as git does).
 export function pagerCommand(opts: {
   env: Env
   configPager?: string
@@ -14,8 +15,13 @@ export function pagerCommand(opts: {
   hasLess?: boolean
 }): string[] | undefined {
   const set = [opts.env.INTESA_PAGER, opts.configPager, opts.env.PAGER].find((v) => v !== undefined)
+  const term = opts.env.TERM
   const fallback =
-    (opts.platform ?? process.platform) !== "win32" && (opts.hasLess ?? Boolean(Bun.which("less")))
+    (opts.platform ?? process.platform) !== "win32" &&
+    term !== undefined &&
+    term !== "" &&
+    term !== "dumb" &&
+    (opts.hasLess ?? Boolean(Bun.which("less")))
   const command = splitCommand(set ?? (fallback ? "less" : ""))
   const [program] = command
   if (program === undefined || /^(.*[/\\])?cat(\.exe)?$/i.test(program)) return undefined
