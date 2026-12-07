@@ -92,6 +92,7 @@ test("a new workspace shows the full sidebar: wordmark, workspace card, nav, pro
   await expect(nav.getByRole("link")).toHaveText([
     "Home",
     "My tasks",
+    "Chat",
     "Weekly log",
     "Interviews",
     "Members",
