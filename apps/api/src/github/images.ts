@@ -23,10 +23,21 @@ const GITHUB_IMAGE_HOST =
 
 const IMG_TAG = /<img\b[^>]*>/gi
 const attr = (tag: string, name: string) =>
-  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag)?.slice(1).find((v) => v !== undefined)
+  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i")
+    .exec(tag)
+    ?.slice(1)
+    .find((v) => v !== undefined)
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" }
-const decode = (value: string) => value.replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, e) => ENTITIES[e] ?? "")
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  "#39": "'",
+  apos: "'",
+}
+const decode = (value: string) =>
+  value.replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, e) => ENTITIES[e] ?? "")
 
 // The images in GitHub's rendering of a description, in order and each once.
 export function imagesInHtml(html: string): { src: string; alt: string | null }[] {

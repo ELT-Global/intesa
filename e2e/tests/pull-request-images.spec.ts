@@ -21,7 +21,9 @@ async function setup(page: Page, found = images) {
   await signIn(page, { email: uniqueEmail() })
   const slug = await createWorkspace(page, uniqueName())
   const workspaceId = await workspaceIdBySlug(page, slug)
-  expect((await page.request.post(`/api/workspaces/${workspaceId}/github`, sameOrigin)).status()).toBe(201)
+  expect(
+    (await page.request.post(`/api/workspaces/${workspaceId}/github`, sameOrigin)).status(),
+  ).toBe(201)
   const project = await createProject(page, workspaceId, uniqueName("Shots"))
   const task = await createTaskViaApi(page, project.id, { title: "Toolbar spacing" })
   const linked = await page.request.patch(`/api/tasks/${task.id}`, {

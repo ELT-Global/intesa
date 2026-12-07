@@ -1346,6 +1346,8 @@ describe("images in linked pull requests", () => {
     expect(res.body).toEqual({ images: [] })
     expect(fetched).not.toHaveBeenCalled()
     const stranger = await signIn(t.app, "stranger@example.com")
-    expect((await stranger.call("GET", `/api/tasks/${task.id}/pull-requests/images`)).status).toBe(404)
+    expect((await stranger.call("GET", `/api/tasks/${task.id}/pull-requests/images`)).status).toBe(
+      404,
+    )
   })
 })
