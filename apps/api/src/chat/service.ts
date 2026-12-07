@@ -1103,10 +1103,13 @@ export async function deleteAttachment(
 // Uploads never sent are deleted after a day (the triggers release their bytes). Returns how
 // many went.
 export async function sweepPendingAttachments(db: Db, at = new Date()): Promise<number> {
-  const result = await db
+  // Returned rather than counted from the delete: some SQLite drivers count the blobs the
+  // triggers delete as well.
+  const swept = await db
     .deleteFrom("chatAttachments")
     .where("messageId", "is", null)
     .where("createdAt", "<", new Date(at.getTime() - DAY_MS).toISOString())
-    .executeTakeFirst()
-  return Number(result.numDeletedRows)
+    .returning("id")
+    .execute()
+  return swept.length
 }
