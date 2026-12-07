@@ -505,10 +505,19 @@ describe("intesa mcp", () => {
       const attach = await c.call("chat_send", { conversation: "general", attach: [hosts] })
       expect(attach.isError).toBe(true)
       expect(attach.data().error.message).toContain("config directory")
+      const resume = await c.call("interview_create", { resume: hosts })
+      expect(resume.isError).toBe(true)
+      expect(resume.data().error.message).toContain("config directory")
       // `-o -` would write the file into the protocol.
-      const stdout = await c.call("chat_download", { message: task.id, output: "-", confirm: true })
-      expect(stdout.isError).toBe(true)
-      expect(stdout.data().error.message).toContain('output "-"')
+      for (const [tool, args] of [
+        ["chat_download", { message: task.id }],
+        ["artifact_download", { task: task.key, artifact: "notes.md" }],
+        ["interview_download", { interview: "ada@example.com" }],
+      ] as const) {
+        const stdout = await c.call(tool, { ...args, output: "-", confirm: true })
+        expect(stdout.isError, tool).toBe(true)
+        expect(stdout.data().error.message, tool).toContain('output "-"')
+      }
       await c.close()
 
       expect(await Bun.file(hosts).text()).toBe(before)

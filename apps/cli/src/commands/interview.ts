@@ -644,6 +644,7 @@ const download = defineCommand({
         hint: "Pass --force to replace it, or -o to choose another path.",
       })
     }
+    if (ctx.globals.dryRun) dryRunWrite(ctx, path, { name, size: interview.resume.size })
     await Bun.write(path, await http.request(url))
     ctx.done(`Saved ${name} (${interview.resume.size} bytes) to ${path}`)
     return { id: interview.id, ...interview.resume, path }

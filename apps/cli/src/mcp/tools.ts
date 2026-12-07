@@ -140,7 +140,11 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
 
 // Inputs that name a local file the command reads or writes.
 const isPathInput = (name: string) =>
-  name === "file" || name === "output" || name === "attach" || name.endsWith("-file")
+  name === "file" ||
+  name === "output" ||
+  name === "attach" ||
+  name === "resume" ||
+  name.endsWith("-file")
 
 type JsonSchema = Record<string, unknown> & { type?: unknown }
 
@@ -328,7 +332,6 @@ export function toArgv(
     )
   }
 
-  const words = tool.path.join(" ")
   const destructive = isDestructive(tool.path)
   if (destructive && values.confirm !== true && values["dry-run"] !== true) {
     throw usageError(
@@ -336,8 +339,8 @@ export function toArgv(
       "Call it again with confirm: true, or dry-run: true to see the request.",
     )
   }
-  // `-o -` writes the file to stdout, which here is the protocol itself.
-  if ((words === "artifact download" || words === "chat download") && values.output === "-") {
+  // `-o -` writes a download's bytes to stdout, which here is the protocol itself.
+  if (tool.path.at(-1) === "download" && values.output === "-") {
     throw usageError('output "-" is not available here', "Give a file or directory path.")
   }
   for (const [name, value] of Object.entries(values)) {

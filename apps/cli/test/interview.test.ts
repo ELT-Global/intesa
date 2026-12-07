@@ -289,6 +289,11 @@ describe("interview download and delete", () => {
 
     await box.run(["iv", "edit", grace.id, "-r", "ada-cv.pdf"])
     const out = join(box.root, "out")
+    // A dry run says where it would save and saves nothing.
+    const dry = await box.run(["iv", "download", grace.id, "-o", out, "--dry-run"])
+    expect(dry.exitCode, dry.stderr).toBe(0)
+    expect(dry.json()).toMatchObject({ method: "WRITE", path: out, body: { name: "ada-cv.pdf" } })
+    expect(existsSync(out)).toBe(false)
     const saved = await box.run(["iv", "download", grace.id, "-o", out, "--json"])
     expect(saved.exitCode).toBe(0)
     expect(saved.json()).toMatchObject({ name: "ada-cv.pdf", path: out })

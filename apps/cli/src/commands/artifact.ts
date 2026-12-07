@@ -2,7 +2,7 @@ import { statSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 import { z } from "zod"
 import { type Artifact, checkFile, type LocalFile, sendArtifact } from "../client/artifacts"
-import type { Http } from "../client/http"
+import { dryRunWrite, type Http } from "../client/http"
 import { links } from "../client/links"
 import { pickOne, resolver } from "../client/resolve"
 import { openOrPrint } from "../io/browser"
@@ -188,6 +188,7 @@ const download = defineCommand({
         hint: "Pass --force to replace it, or -o to choose another path.",
       })
     }
+    if (ctx.globals.dryRun) dryRunWrite(ctx, path, { name: artifact.name, size: artifact.size })
     await Bun.write(path, await http.request(url))
     ctx.done(`Saved ${artifact.name} (${artifact.size} bytes) to ${path}`)
     return { ...withUrl(http, task.id, artifact), path }

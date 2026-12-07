@@ -256,6 +256,16 @@ describe("artifact download", () => {
     expect(readFileSync(join(dir, "brief.pdf"))).toEqual(readFileSync(fixture("brief.pdf")))
   })
 
+  test("--dry-run says where it would save and saves nothing", async () => {
+    const { box, task } = await setup()
+    await box.run(["artifact", "upload", task.key, fixture("brief.pdf")])
+    const to = join(box.root, "copy.pdf")
+    const r = await box.run(["artifact", "download", task.key, "brief.pdf", "-o", to, "--dry-run"])
+    expect(r.exitCode, r.stderr).toBe(0)
+    expect(r.json()).toMatchObject({ method: "WRITE", path: to, body: { name: "brief.pdf" } })
+    expect(existsSync(to)).toBe(false)
+  })
+
   test("-o - writes the raw bytes to stdout and nothing else", async () => {
     const { box, task } = await setup()
     await box.run(["artifact", "upload", task.key, fixture("brief.docx")])
