@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   House,
   LogOut,
+  MessagesSquare,
   Moon,
   PanelLeft,
   Plus,
@@ -26,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { api, type Workspace } from "@/lib/api"
+import { useChatBadge } from "@/lib/chat/provider"
 import { meQuery } from "@/lib/queries"
 import { useTheme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
@@ -152,6 +154,27 @@ function ProfileCard({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
+/** Unread direct messages and mentions as a red count; a dot when only channels have news. */
+function ChatNavBadge({ workspaceId }: { workspaceId: string }) {
+  const { count, dot } = useChatBadge(workspaceId)
+  if (count > 0) {
+    return (
+      <span className="ml-auto inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold tabular-nums text-white">
+        {count > 99 ? "99+" : count}
+        <span className="sr-only"> unread</span>
+      </span>
+    )
+  }
+  if (dot) {
+    return (
+      <span className="ml-auto size-1.5 rounded-full bg-sidebar-foreground">
+        <span className="sr-only">New messages</span>
+      </span>
+    )
+  }
+  return null
+}
+
 export function SidebarContent({
   workspace,
   workspaces,
@@ -170,6 +193,7 @@ export function SidebarContent({
   const items = [
     { to: "/w/$slug/home", label: "Home", icon: House },
     { to: "/w/$slug/my-tasks", label: "My tasks", icon: CircleCheck },
+    { to: "/w/$slug/chat", label: "Chat", icon: MessagesSquare },
     { to: "/w/$slug/log", label: "Weekly log", icon: CalendarRange },
     { to: "/w/$slug/interviews", label: "Interviews", icon: ClipboardCheck },
     { to: "/w/$slug/members", label: "Members", icon: Users },
@@ -207,6 +231,7 @@ export function SidebarContent({
           >
             <Icon aria-hidden />
             {label}
+            {to === "/w/$slug/chat" && <ChatNavBadge workspaceId={workspace.id} />}
           </Link>
         ))}
       </nav>

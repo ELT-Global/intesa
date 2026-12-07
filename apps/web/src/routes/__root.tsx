@@ -10,6 +10,7 @@ import type { ReactNode } from "react"
 import { MutationErrorNotice } from "@/components/mutation-error-notice"
 import { Message, RouteError } from "@/components/page"
 import { buttonClass } from "@/components/ui/button"
+import { Toaster } from "@/components/ui/toast"
 import { themeInitScript } from "@/lib/theme"
 import appCss from "../styles.css?url"
 
@@ -41,6 +42,7 @@ function RootComponent() {
       <QueryClientProvider client={queryClient}>
         <Outlet />
         <MutationErrorNotice />
+        <Toaster />
       </QueryClientProvider>
     </RootDocument>
   )

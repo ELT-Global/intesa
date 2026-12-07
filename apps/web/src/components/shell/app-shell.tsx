@@ -75,6 +75,8 @@ export function AppShell({
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   // The kanban board needs the full main area and its own scrolling.
   const fullBleed = useMatches({ select: (ms) => ms.some((m) => m.staticData.fullBleed) })
+  // Chat draws its own panes up to the edges.
+  const flush = useMatches({ select: (ms) => ms.some((m) => m.staticData.flush) })
   // Wide pages (the table) span the main area like the board but scroll as a page.
   const wide = useMatches({ select: (ms) => ms.some((m) => m.staticData.wide) })
   return (
@@ -147,7 +149,8 @@ export function AppShell({
               id="main"
               tabIndex={-1}
               className={cn(
-                "min-h-0 flex-1 px-4 py-6 outline-none sm:px-8",
+                "min-h-0 flex-1 outline-none",
+                !flush && "px-4 py-6 sm:px-8",
                 fullBleed ? "flex flex-col overflow-hidden" : "overflow-y-auto",
               )}
             >

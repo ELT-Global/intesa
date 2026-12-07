@@ -5,8 +5,9 @@ import { Message } from "@/components/page"
 import { AppShell } from "@/components/shell/app-shell"
 import { Skeleton } from "@/components/skeleton"
 import { buttonClass } from "@/components/ui/button"
+import { ChatProvider } from "@/lib/chat/provider"
 import { setLastWorkspace } from "@/lib/last-workspace"
-import { projectsQuery, workspacesQuery } from "@/lib/queries"
+import { meQuery, projectsQuery, workspacesQuery } from "@/lib/queries"
 
 export const Route = createFileRoute("/_app/w/$slug")({
   loader: async ({ context, params }) => {
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/_app/w/$slug")({
 function WorkspaceLayout() {
   const { slug } = Route.useParams()
   const { data: workspaces } = useSuspenseQuery(workspacesQuery)
+  const { data: me } = useSuspenseQuery(meQuery)
   const workspace = workspaces.find((w) => w.slug === slug)
 
   useEffect(() => {
@@ -39,10 +41,13 @@ function WorkspaceLayout() {
     )
   }
 
+  // Chat lives at the workspace level so its badge, title count and toasts work on every page.
   return (
-    <AppShell workspace={workspace} workspaces={workspaces}>
-      <Outlet />
-    </AppShell>
+    <ChatProvider workspace={workspace} meId={me.id}>
+      <AppShell workspace={workspace} workspaces={workspaces}>
+        <Outlet />
+      </AppShell>
+    </ChatProvider>
   )
 }
 

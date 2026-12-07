@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => {
   return {
     server: {
       port: 5173,
-      proxy: { "/api": env.API_URL || "http://localhost:3000" },
+      // ws: the chat socket at /api/chat/ws goes through the proxy too.
+      proxy: { "/api": { target: env.API_URL || "http://localhost:3000", ws: true } },
     },
     resolve: { tsconfigPaths: true },
     plugins: [tanstackStart({ spa: { enabled: true } }), viteReact(), tailwindcss()],
