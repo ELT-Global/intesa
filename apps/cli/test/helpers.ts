@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { chatWebSocket } from "../../api/src/chat/socket"
 import { addMember, createTestApp, signIn, userId } from "../../api/test/helpers"
 import { saveToken } from "../src/config/secrets"
 
@@ -167,10 +168,15 @@ export function removeSandboxes() {
 }
 
 // The real API, on Postgres when TEST_DATABASE_URL is set and in-memory SQLite otherwise,
-// listening on a random local port.
+// listening on a random local port, chat sockets included (they need the server to upgrade).
 export async function startServer() {
   const t = await createTestApp()
-  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: t.app.fetch })
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req, srv) => t.app.fetch(req, srv),
+    websocket: chatWebSocket(t.db, t.chat),
+  })
   return { ...t, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
 }
 

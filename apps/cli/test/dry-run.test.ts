@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { signIn } from "../../api/test/helpers"
 import { TOOL_KINDS } from "../src/mcp/tools"
 import {
   type RunOptions,
@@ -37,6 +38,14 @@ const READS = [
   "intesa interview list",
   "intesa interview view",
   "intesa interview download",
+  "intesa chat list",
+  "intesa chat view",
+  "intesa chat search",
+  "intesa chat watch",
+  "intesa chat pins",
+  "intesa chat download",
+  "intesa channel list",
+  "intesa channel view",
   "intesa artifact list",
   "intesa artifact download",
   "intesa artifact view",
@@ -116,6 +125,43 @@ beforeAll(async () => {
   const interview = recorded.body.interview as { id: string }
   const cv = join(box.root, "files", "cv.pdf")
   writeFileSync(cv, "%PDF-1.4\n%%EOF\n")
+
+  // Chat: #general with Mei and a message of the user's; #lobby, which the user is not in;
+  // and Una, who is in no channel.
+  const una = await w.addPerson("Una Outsider")
+  const general = (
+    await session.call("POST", `/api/workspaces/${workspace.id}/chat/channels`, {
+      name: "general",
+      visibility: "public",
+      memberIds: [mei.id],
+    })
+  ).body.channel as { id: string }
+  const said = (
+    await session.call("POST", `/api/chat/channels/${general.id}/messages`, { body: "hello" })
+  ).body.message as { id: string }
+  // A message with a file, to remove it from.
+  const chatFile = new FormData()
+  chatFile.append("file", new File(["log line\n"], "build.log"))
+  const uploaded = (await (
+    await session.request(`/api/chat/channels/${general.id}/attachments`, {
+      method: "POST",
+      body: chatFile,
+    })
+  ).json()) as { attachment: { id: string } }
+  const withFile = (
+    await session.call("POST", `/api/chat/channels/${general.id}/messages`, {
+      body: "the log",
+      attachmentIds: [uploaded.attachment.id],
+    })
+  ).body.message as { id: string }
+  const meiSession = await signIn(server.app, mei.email)
+  const lobby = (
+    await meiSession.call("POST", `/api/workspaces/${workspace.id}/chat/channels`, {
+      name: "lobby",
+      visibility: "public",
+    })
+  ).body.channel as { id: string }
+  const channel = `/api/chat/channels/${general.id}`
 
   const task = `/api/tasks/${parent.id}`
   const members_ = `/api/workspaces/${workspace.id}/members`
@@ -370,6 +416,82 @@ beforeAll(async () => {
       method: "DELETE",
       path: `/api/interviews/${interview.id}`,
     },
+    "intesa chat send": {
+      args: ["chat", "send", "general", `hi <@${mei.email}>`],
+      method: "POST",
+      path: `${channel}/messages`,
+      body: { body: `hi <@${mei.id}>` },
+    },
+    "intesa chat edit": {
+      args: ["chat", "edit", said.id, "-b", "hello again"],
+      method: "PATCH",
+      path: `/api/chat/messages/${said.id}`,
+      body: { body: "hello again" },
+    },
+    "intesa chat delete": {
+      args: ["chat", "delete", said.id],
+      method: "DELETE",
+      path: `/api/chat/messages/${said.id}`,
+    },
+    "intesa chat pin": {
+      args: ["chat", "pin", said.id],
+      method: "PUT",
+      path: `/api/chat/messages/${said.id}/pin`,
+    },
+    "intesa chat unpin": {
+      args: ["chat", "unpin", said.id],
+      method: "DELETE",
+      path: `/api/chat/messages/${said.id}/pin`,
+    },
+    "intesa chat detach": {
+      args: ["chat", "detach", withFile.id, "build.log"],
+      method: "DELETE",
+      path: `/api/chat/attachments/${uploaded.attachment.id}`,
+    },
+    "intesa chat mark-read": {
+      args: ["chat", "mark-read", "general"],
+      method: "POST",
+      path: `${channel}/read`,
+      body: { seq: 2 },
+    },
+    "intesa channel create": {
+      args: ["channel", "create", "Design Review", "--private", "-m", una.email],
+      method: "POST",
+      path: `/api/workspaces/${workspace.id}/chat/channels`,
+      body: { name: "design-review", visibility: "private", memberIds: [una.id] },
+    },
+    "intesa channel edit": {
+      args: ["channel", "edit", "general", "--name", "all-hands", "--no-description"],
+      method: "PATCH",
+      path: channel,
+      body: { name: "all-hands", description: null },
+    },
+    "intesa channel delete": {
+      args: ["channel", "delete", "general"],
+      method: "DELETE",
+      path: channel,
+    },
+    "intesa channel join": {
+      args: ["channel", "join", "lobby"],
+      method: "POST",
+      path: `/api/chat/channels/${lobby.id}/join`,
+    },
+    "intesa channel leave": {
+      args: ["channel", "leave", "general"],
+      method: "POST",
+      path: `${channel}/leave`,
+    },
+    "intesa channel invite": {
+      args: ["channel", "invite", "general", una.email],
+      method: "POST",
+      path: `${channel}/members`,
+      body: { userIds: [una.id] },
+    },
+    "intesa channel remove": {
+      args: ["channel", "remove", "general", mei.email],
+      method: "DELETE",
+      path: `${channel}/members/${mei.id}`,
+    },
     "intesa bug edit": {
       args: ["bug", "edit", bug.key, "-T", "Renamed"],
       method: "PATCH",
@@ -465,6 +587,11 @@ const TABLES = [
   "bugImages",
   "interviews",
   "interviewResumes",
+  "chatChannels",
+  "chatMembers",
+  "chatMessages",
+  "chatMentions",
+  "chatAttachments",
   "apiTokens",
   "sessions",
   "githubWebhooks",
@@ -552,6 +679,20 @@ describe("--dry-run", () => {
     "intesa interview edit",
     "intesa interview export",
     "intesa interview delete",
+    "intesa chat send",
+    "intesa chat edit",
+    "intesa chat delete",
+    "intesa chat mark-read",
+    "intesa chat pin",
+    "intesa chat unpin",
+    "intesa chat detach",
+    "intesa channel create",
+    "intesa channel edit",
+    "intesa channel delete",
+    "intesa channel join",
+    "intesa channel leave",
+    "intesa channel invite",
+    "intesa channel remove",
     "intesa api",
     "intesa config set",
     "intesa token create",

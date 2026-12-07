@@ -64,3 +64,25 @@ export const taskKeys: Complete = async (ctx, { word }) => {
     .map((t) => t.key)
     .filter((k) => k.startsWith(word.toUpperCase()))
 }
+
+// Channels the user can see, by name (a `#` would start a shell comment).
+export const channelNames: Complete = async (ctx, { word }) => {
+  const { id: workspaceId } = await resolver(ctx).workspace()
+  const { client } = await ctx.http()
+  const res = await client.api.workspaces[":workspaceId"].chat.channels.$get({
+    param: { workspaceId },
+  })
+  return wordsStarting(
+    (await res.json()).channels.flatMap((c) => (c.name ? [c.name] : [])),
+    word,
+  )
+}
+
+// A conversation: a channel by name, or a person (`@me`, `@email`) for the direct one.
+export const conversationNames: Complete = async (ctx, input) => [
+  ...(await channelNames(ctx, input)),
+  ...wordsStarting(
+    ["@me", ...(await resolver(ctx).members()).map((m) => `@${m.email}`)],
+    input.word,
+  ),
+]

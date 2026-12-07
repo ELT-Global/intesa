@@ -176,9 +176,20 @@ export function createHttp(opts: Options) {
     }
   }
 
+  // A WebSocket to the API (`chat watch`), signed in like every request: Bun sends these
+  // headers with the upgrade, and the server takes a bearer token there too.
+  function socket(path: string): WebSocket {
+    const url = `${opts.host}${path}`.replace(/^http/i, "ws")
+    if (opts.debug !== "off") log(`> WebSocket ${url}`)
+    const headers: Record<string, string> = { "user-agent": USER_AGENT }
+    if (opts.token) headers.authorization = `Bearer ${opts.token}`
+    return new WebSocket(url, { headers })
+  }
+
   return {
     host: opts.host,
     hasToken: Boolean(opts.token),
+    socket,
     // Raw requests (`intesa api`, uploads, downloads), with the same handling as `client`.
     request,
     // The typed client the web uses: `await (await http.client.api.me.$get()).json()`.

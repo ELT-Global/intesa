@@ -78,6 +78,16 @@ export const nouns: NounEntry[] = [
     load: () => import("./interview").then((m) => m.default),
   },
   {
+    name: "chat",
+    summary: "Read, send, search and watch chat messages",
+    load: () => import("./chat").then((m) => m.default),
+  },
+  {
+    name: "channel",
+    summary: "List, create, join and manage chat channels",
+    load: () => import("./channel").then((m) => m.default),
+  },
+  {
     name: "status",
     summary: "Show your recent projects, your tasks and what is due soon",
     load: () => import("./status").then((m) => m.default),

@@ -19,6 +19,8 @@ COMMANDS
   artifact:    List, upload, download, edit and delete a task's artifacts
   bug:         List, view and edit a project's bugs, and reopen resolved ones
   interview:   List, record, edit and delete technical interviews
+  chat:        Read, send, search and watch chat messages
+  channel:     List, create, join and manage chat channels
   status:      Show your recent projects, your tasks and what is due soon
   week:        Show what each person worked on in a week
   api:         Make an authenticated request to the Intesa API

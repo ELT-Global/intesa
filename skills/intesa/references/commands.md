@@ -292,6 +292,84 @@ intesa interview delete ada@example.com
 intesa iv delete <id> --yes
 ```
 
+## chat
+
+- `intesa chat list` (alias ls): List your conversations with what is unread
+- `intesa chat view <conversation>`: Show a conversation's latest messages
+- `intesa chat send <conversation> [text]`: Send a message
+- `intesa chat edit <message> [text]`: Change one of your messages
+- `intesa chat delete <message>`: Delete a message
+- `intesa chat mark-read <conversation>`: Mark a conversation read
+- `intesa chat search <query>`: Search messages
+- `intesa chat watch [conversation]`: Print new messages as they arrive
+- `intesa chat pin <message>`: Pin a message
+- `intesa chat unpin <message>`: Unpin a message
+- `intesa chat pins <conversation>`: List a conversation's pinned messages
+- `intesa chat download <message>`: Download a message's files
+- `intesa chat detach <message> <attachment>`: Remove a file from a message
+
+```sh
+intesa chat list
+intesa chat list --unread --json --fields title,unread,mentions,url
+intesa chat view general
+intesa chat view @mei@example.com -n 50
+intesa chat view general --before 120 --json --fields seq,author,body,createdAt
+intesa chat send general "WEB-12 is ready for review, <@mei@example.com>"
+intesa chat send @mei@example.com -b "Can you look at WEB-12?"
+intesa chat send general "Crash on login" -A screenshot.png -A crash.log
+intesa chat send release -F notes.md --json --fields id,url
+intesa chat edit 6f1c2d3e-0000-4000-8000-000000000000 "Fixed in WEB-14 instead"
+intesa chat edit https://pm.example.com/w/acme/chat/<id>?at=12 -F message.md
+intesa chat edit 6f1c2d3e-0000-4000-8000-000000000000 -b ""
+intesa chat delete 6f1c2d3e-0000-4000-8000-000000000000 --yes
+intesa chat mark-read general
+intesa chat mark-read @mei@example.com
+intesa chat search "release notes"
+intesa chat search deploy --in general --json --fields conversation,author,body,url
+intesa chat watch
+intesa chat watch general --edits
+intesa chat watch @mei@example.com --no-mine -n 1 --json
+intesa chat pin 6f1c2d3e-0000-4000-8000-000000000000
+intesa chat pin https://pm.example.com/w/acme/chat/<id>?at=12
+intesa chat unpin 6f1c2d3e-0000-4000-8000-000000000000
+intesa chat pins general
+intesa chat pins @mei@example.com --json --fields seq,author,body,pinned,url
+intesa chat download https://pm.example.com/w/acme/chat/<id>?at=12
+intesa chat download 6f1c2d3e-0000-4000-8000-000000000000 -o ~/Downloads --force
+intesa chat download <message> --name report.pdf -o - > report.pdf
+intesa chat detach https://pm.example.com/w/acme/chat/<id>?at=12 old-draft.pdf
+intesa chat detach 6f1c2d3e-0000-4000-8000-000000000000 screenshot.png --yes
+```
+
+## channel
+
+- `intesa channel list` (alias ls): List the channels you can see
+- `intesa channel view <channel>`: Show a channel and its members
+- `intesa channel create <name>` (alias new): Create a channel
+- `intesa channel edit <channel>`: Rename a channel, or change its description or visibility
+- `intesa channel delete <channel>`: Delete a channel
+- `intesa channel join <channel>`: Join a public channel
+- `intesa channel leave <channel>`: Leave a channel
+- `intesa channel invite <channel> <person...>` (alias add): Add people to a channel
+- `intesa channel remove <channel> <person>`: Remove someone from a channel
+
+```sh
+intesa channel list
+intesa channel list --json --fields name,visibility,joined
+intesa channel view general
+intesa channel view general --json --fields members
+intesa channel create release -D "Release coordination"
+intesa channel create leads --private -m mei@example.com,@me --json --fields id,name,url
+intesa channel edit release --name releases
+intesa channel edit leads --public -D "Open to all"
+intesa channel delete old-launch --yes
+intesa channel join general
+intesa channel leave random
+intesa channel invite leads mei@example.com
+intesa channel invite release "Una Ito" ben@example.com --json --fields name,members
+intesa channel remove leads mei@example.com --yes
+```
+
 ## config
 
 - `intesa config get <key>`: Print the value of a configuration key

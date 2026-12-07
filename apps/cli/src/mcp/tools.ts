@@ -39,6 +39,8 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   // What only opens a browser or an editor.
   "task open": "excluded",
   "artifact edit": "excluded",
+  // Runs until interrupted; a tool call has to return.
+  "chat watch": "excluded",
 
   "auth status": "read",
   "workspace list": "read",
@@ -57,6 +59,12 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "bug view": "read",
   "interview list": "read",
   "interview view": "read",
+  "chat list": "read",
+  "chat view": "read",
+  "chat search": "read",
+  "chat pins": "read",
+  "channel list": "read",
+  "channel view": "read",
   "artifact list": "read",
   "artifact view": "read",
   status: "read",
@@ -77,6 +85,8 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "artifact upload": "write",
   "bug reopen": "write",
   "interview create": "write",
+  "chat send": "write",
+  "channel create": "write",
 
   "workspace rename": "idempotent",
   "project edit": "idempotent",
@@ -95,6 +105,14 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "github edit": "idempotent",
   "bug edit": "idempotent",
   "interview edit": "idempotent",
+  "chat edit": "idempotent",
+  "chat mark-read": "idempotent",
+  "chat pin": "idempotent",
+  "chat unpin": "idempotent",
+  "channel edit": "idempotent",
+  "channel join": "idempotent",
+  "channel leave": "idempotent",
+  "channel invite": "idempotent",
 
   "project delete": "destructive",
   "task delete": "destructive",
@@ -106,15 +124,23 @@ export const TOOL_KINDS: Record<string, ToolKind> = {
   "github delete": "destructive",
   "artifact delete": "destructive",
   "interview delete": "destructive",
+  "chat delete": "destructive",
+  // Removes a file for everyone, and its message when nothing else is left.
+  "chat detach": "destructive",
+  "channel delete": "destructive",
+  // Takes someone else out of a channel.
+  "channel remove": "destructive",
   // Writes to any local path, replacing a file with --force.
   "artifact download": "destructive",
   "artifact replace": "destructive",
   "interview download": "destructive",
+  "chat download": "destructive",
   "interview export": "destructive",
 }
 
 // Inputs that name a local file the command reads or writes.
-const isPathInput = (name: string) => name === "file" || name === "output" || name.endsWith("-file")
+const isPathInput = (name: string) =>
+  name === "file" || name === "output" || name === "attach" || name.endsWith("-file")
 
 type JsonSchema = Record<string, unknown> & { type?: unknown }
 
@@ -226,7 +252,8 @@ function describe(cmd: Command, path: string[], destructive: boolean) {
     .join("\n\n")
 }
 
-// One tool per command an agent can use, named by its words: `task list` is `task_list`.
+// One tool per command an agent can use, named by its words: `task list` is `task_list` and
+// `chat mark-read` is `chat_mark_read` (tool names are letters, digits and underscores).
 export function buildTools(commands: { cmd: Command; path: string[] }[]): Tool[] {
   return commands
     .filter(({ path }) => kindOf(path) !== "excluded")
@@ -238,7 +265,7 @@ export function buildTools(commands: { cmd: Command; path: string[] }[]): Tool[]
         cmd,
         path,
         definition: {
-          name: path.join("_"),
+          name: path.join("_").replaceAll("-", "_"),
           title: cmd.summary,
           description: describe(cmd, path, destructive),
           inputSchema: inputSchema(cmd, path, read, destructive),
@@ -310,7 +337,7 @@ export function toArgv(
     )
   }
   // `-o -` writes the file to stdout, which here is the protocol itself.
-  if (words === "artifact download" && values.output === "-") {
+  if ((words === "artifact download" || words === "chat download") && values.output === "-") {
     throw usageError('output "-" is not available here', "Give a file or directory path.")
   }
   for (const [name, value] of Object.entries(values)) {

@@ -9,6 +9,10 @@
 
 import { join } from "node:path"
 import {
+  CHAT_ATTACHMENT_MAX_BYTES,
+  CHAT_ATTACHMENT_TYPES,
+  CHAT_ATTACHMENTS_MAX,
+  CHAT_PINS_MAX,
   EXPERIENCE_DIMENSIONS,
   INTERVIEW_CRITERIA,
   INTERVIEW_RATING_LABELS,
@@ -26,7 +30,7 @@ const RELEASES = "https://github.com/ELT-Global/intesa/releases"
 
 const HEAD = `---
 name: intesa
-description: Manage Intesa tasks, projects, members, tags, custom fields, task attachments and technical interviews of candidates from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to record, score or look up a candidate's interview, to check what is due, or when a repository has an .intesa.json file.
+description: Manage Intesa tasks, projects, members, tags, custom fields, task attachments, technical interviews of candidates and the workspace chat from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to record, score or look up a candidate's interview, to read, search, send or watch chat messages (channels, direct messages, mentions, files, pins), to create, join or manage chat channels, to check what is due, or when a repository has an .intesa.json file.
 compatibility: Requires the intesa CLI (a standalone binary, or Bun 1.4+ to run intesa.js) and network access to an Intesa server.
 metadata:
   cli-version: "${version}"
@@ -55,7 +59,7 @@ Check with \`intesa --version\`. If it is missing, ask the user before installin
 1. Always pass \`--json\`, plus \`--fields key,title,status\` to keep the output small. Lists are JSON arrays; \`view\` and every mutation print the resulting object. Field names are camelCase, with \`key\` and \`url\` added. Without \`--json\` piped output is tab-separated, and \`-q\` prints only keys or ids (handy for loops).
 2. stdout carries only data. Confirmations (\`✓ …\`), warnings and, with \`--json\`, errors go to stderr; an error is one line, \`{"error":{"code","message","exitCode","hint"}}\`. Check the exit code first, and read \`hint\` for the fix.
 3. intesa never prompts when stdin or stdout is not a terminal, or with \`--yes\` or \`CI\` set. Missing input fails with exit 2 and names the flag, so supply every required flag.
-4. Destructive commands (\`delete\`, \`member remove\`, \`member leave\`, \`token revoke\`) need \`--yes\` when they cannot prompt. Do not add it unless the user asked for the deletion.
+4. Destructive commands (\`delete\`, \`member remove\`, \`member leave\`, \`channel remove\`, \`chat detach\`, \`token revoke\`) need \`--yes\` when they cannot prompt. Do not add it unless the user asked for the deletion.
 5. \`--dry-run\` works on every mutation: it prints \`{method, path, body}\` instead of sending it and exits 0. Use it to check a bulk change first.
 6. People are \`@me\`, an email or an exact name; tags are exact names (\`--create-tags\` creates missing ones). Nothing is guessed: an ambiguous name exits 2 and lists the candidates, an unknown one exits 5.
 7. Check exact flags, arguments and output fields with \`intesa schema <command words>\` (JSON Schema; no words describes everything) or \`intesa <command> --help\`. \`intesa api PATH\` makes any authenticated API request that no command covers.
@@ -68,6 +72,12 @@ On failure the exit code says what kind; \`error.code\` in the JSON is the exact
 `
 
 // What each rating means for every interview score, from the rubric the web form shows.
+// The files chat takes, by extension, and how big.
+const chatFiles = () =>
+  `${Object.keys(CHAT_ATTACHMENT_TYPES)
+    .map((ext) => `.${ext}`)
+    .join(", ")}, up to ${CHAT_ATTACHMENT_MAX_BYTES / (1024 * 1024)} MB each`
+
 function rubricTable(): string {
   const head = `| Score | Flag | ${INTERVIEW_RATINGS.map((r) => `${r} ${INTERVIEW_RATING_LABELS[r]}`).join(" | ")} |`
   const rule = `| --- | --- | ${INTERVIEW_RATINGS.map(() => "---").join(" | ")} |`
@@ -175,6 +185,51 @@ intesa interview export --position backend -o ./hr    # the HR spreadsheet (CSV)
 \`\`\`
 
 ${rubricTable()}
+
+## Chat
+
+\`intesa chat\` reads and sends the workspace's chat messages and \`intesa channel\` manages its channels (no project needed). A conversation is a channel, named \`general\` (or \`'#general'\` quoted: an unquoted \`#\` starts a shell comment), its id or its web link, or a person, \`@me\`, \`@email\` or \`@Name\`, meaning your direct conversation with them (\`chat send\` starts it if need be; reading never does). A message is its id or its web link (\`…/chat/<conversation>?at=<seq>\`); \`seq\` numbers a conversation's messages from 1.
+
+- **Mentions.** Write \`<@email>\`, \`<@Name>\` (a member's exact name) or \`<@me>\` in the text; intesa sends them as \`<@userId>\`, which is how bodies are stored and how \`--json\` shows them (\`mentions\` lists the ids; text output shows \`@Name\`). An unknown or ambiguous person stops the send with exit 2. Nothing inside \`code\` is a mention.
+- **Tasks.** Name tasks by key (\`WEB-12\`, upper case); the server links them, and the message's \`tasks\` lists them with their status.
+- **Reading.** \`chat view\` does not mark anything read, so reading a conversation for the user leaves it unread for them. \`chat mark-read\` marks it read up to its newest message; run it only when the user asks. \`chat list --unread\` shows what is waiting, with \`unread\` and \`mentions\` counts.
+- **Sending.** Do not send, edit or delete messages, attach or remove files, or pin and unpin messages on the user's behalf unless they asked you to: everyone in the conversation sees it. Before sending, quote the exact text, the files and where it goes; Markdown is rendered in the web app. A retried send is not posted twice.
+- **Files.** \`chat send … -A FILE\` (\`--attach\`, repeatable, at most ${CHAT_ATTACHMENTS_MAX} per message) sends files with the message, which then needs no text. Attach only files the user named. Chat takes ${chatFiles()}; every file is checked before any is uploaded (exit 8 names a bad one, exit 2 a missing one), and if the send fails the files already uploaded are removed. In \`--json\` a message's \`attachments\` are \`{id, name, mimeType, size, url}\` (the url needs signing in). \`chat download MESSAGE\` saves its files to the current directory or \`-o DIR\` (\`--name\` or \`--id\` picks one, \`-o -\` writes one to stdout) and never replaces a file without \`--force\` (exit 6). \`chat detach MESSAGE FILE\` removes one file (by name or id) for everyone: the author's or a workspace owner's call, and a message left with neither text nor files is deleted. \`chat edit MESSAGE -b ""\` clears the text of a message with files.
+- **Pins.** \`chat pins CONVERSATION\` lists its pinned messages, the most recently pinned first; \`pinned\` is \`{at, by}\` or null. \`chat pin\` and \`chat unpin\` are idempotent, open to anyone who can write in the conversation, and limited to ${CHAT_PINS_MAX} pins per conversation.
+
+\`\`\`sh
+intesa chat list --unread --json --fields title,unread,mentions,lastMessage,url
+intesa chat view general -n 50 --json --fields seq,author,body,createdAt    # oldest first; --before SEQ for older
+intesa chat view @mei@example.com --json --fields seq,author,body
+intesa chat search "release" --in general --json --fields conversation,author,body,url
+intesa chat send general "WEB-12 is ready for review, <@mei@example.com>" --json --fields id,url
+intesa chat send @mei@example.com -F reply.md    # -F - reads stdin
+intesa chat edit <message-id> "Fixed in WEB-14 instead"    # only your own messages (exit 7 otherwise)
+intesa chat mark-read general
+intesa chat send general "Crash on login" -A screenshot.png -A crash.log --json --fields id,attachments,url
+intesa chat download <message-url> -o ./downloads    # --name FILE or --id ID for one; -o - to stdout
+intesa chat detach <message-url> crash.log --yes
+intesa chat pins general --json --fields seq,author,body,pinned,url
+intesa chat pin <message-url>    # chat unpin to take it away
+\`\`\`
+
+\`chat watch [conversation]\` stays connected and prints new messages as they arrive (\`--edits\` adds edits and deletions); with \`--json\` it prints one JSON object per line (NDJSON), \`{"type":"message.created","conversation":"#general","message":{…}}\`. It reconnects by itself and runs until Ctrl+C (exit 3); \`--no-mine -n 1\` waits for the next message from someone else and exits 0, e.g. to wait for a reply. It is not an MCP tool.
+
+\`\`\`sh
+intesa chat watch @mei@example.com --no-mine -n 1 --json
+\`\`\`
+
+Channels are public (anyone in the workspace can join) or private (invite only). Anyone in a channel can invite people; only its creator and workspace owners can rename it, change its visibility, remove other people or delete it (exit 7 for anyone else). \`channel delete\` and \`channel remove\` need \`--yes\` when they cannot prompt; deleting a channel deletes its messages for everyone.
+
+\`\`\`sh
+intesa channel list --json --fields name,visibility,memberCount,joined
+intesa channel create release -D "Release coordination" -m mei@example.com,ben@example.com --json --fields id,name,url
+intesa channel create leads --private -m @me
+intesa channel edit release --name releases --private    # also --public, -D, --no-description
+intesa channel join general    # public channels only; leave with channel leave
+intesa channel invite leads una@example.com
+intesa channel view leads --json --fields members,canManage
+\`\`\`
 
 ## Command reference
 

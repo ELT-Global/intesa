@@ -68,6 +68,39 @@ const INTERVIEW = [
   "url",
 ] as const
 
+const CHAT_MESSAGE = [
+  "id",
+  "channelId",
+  "seq",
+  "author",
+  "body",
+  "clientId",
+  "createdAt",
+  "editedAt",
+  "mentions",
+  "tasks",
+  "embeds",
+  "attachments",
+  "pinned",
+  "url",
+] as const
+
+const CHANNEL = [
+  "id",
+  "workspaceId",
+  "name",
+  "description",
+  "visibility",
+  "createdBy",
+  "createdAt",
+  "lastMessageAt",
+  "lastSeq",
+  "memberCount",
+  "pinCount",
+  "joined",
+  "url",
+] as const
+
 type FieldSet = {
   // What --fields and `intesa schema` accept. JSON names are the API's own (camelCase).
   fields: readonly string[]
@@ -203,6 +236,71 @@ export const FIELD_SETS = {
     fields: ["id", "name", "mimeType", "size", "updatedAt", "path"],
     columns: ["name", "size", "path"],
     quiet: "path",
+  },
+  // Chat messages as the API returns them, plus `url` (the conversation scrolled to it).
+  // Mentions are `<@userId>` in `body`; `mentions` lists the ids and `tasks` the task keys.
+  // `attachments` are the files ({id, name, mimeType, size, url}, url absolute) and `pinned`
+  // is {at, by} or null.
+  chatMessage: {
+    fields: CHAT_MESSAGE,
+    columns: ["seq", "author", "createdAt", "body"],
+    quiet: "id",
+  },
+  // `chat list`: the caller's conversations with where they are in each; `title` is `#name`
+  // for a channel and the other person's name for a direct conversation.
+  chatConversation: {
+    fields: [
+      "id",
+      "workspaceId",
+      "kind",
+      "title",
+      "name",
+      "description",
+      "visibility",
+      "otherUser",
+      "memberCount",
+      "pinCount",
+      "createdBy",
+      "createdAt",
+      "lastMessageAt",
+      "lastSeq",
+      "lastReadSeq",
+      "unread",
+      "mentions",
+      "lastMessage",
+      "url",
+    ],
+    columns: ["title", "unread", "mentions", "lastMessageAt"],
+    quiet: "id",
+  },
+  // `chat search`: each matching message with the conversation it is in.
+  chatSearchHit: {
+    fields: [...CHAT_MESSAGE, "conversation"],
+    columns: ["conversation", "author", "createdAt", "body"],
+    quiet: "id",
+  },
+  // `chat download`: each file saved and where.
+  chatDownload: {
+    fields: ["id", "name", "mimeType", "size", "url", "messageId", "path"],
+    columns: ["name", "size", "path"],
+    quiet: "path",
+  },
+  // `chat detach`: the file removed, and whether its message went with it (nothing else left).
+  chatDetached: { fields: ["id", "name", "messageId", "deleted", "messageDeleted"], quiet: "id" },
+  // `chat mark-read`: the conversation and the seq it is now read up to.
+  chatRead: { fields: ["id", "title", "lastReadSeq", "url"], quiet: "id" },
+  // Channels as the API lists them, with whether the caller is in each.
+  channel: {
+    fields: CHANNEL,
+    columns: ["name", "visibility", "memberCount", "joined", "description"],
+    quiet: "name",
+  },
+  // `channel view` and `channel invite`: also the members, and whether the caller may rename,
+  // delete or remove people from it (its creator and workspace owners).
+  channelView: {
+    fields: [...CHANNEL, "canManage", "members"],
+    columns: ["name", "visibility", "memberCount", "joined"],
+    quiet: "name",
   },
   // `task search`: the API's short task references, matched by title or key.
   taskRef: { fields: ["id", "key", "title", "status"], columns: ["key", "status", "title"] },
