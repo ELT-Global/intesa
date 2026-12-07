@@ -1,7 +1,10 @@
 import { resolve } from "node:path"
 import { createApp } from "./app"
+import { createChatRuntime } from "./chat/runtime"
+import { chatWebSocket } from "./chat/socket"
 import { configFromEnv, optionalEnv } from "./config"
 import { createDb, migrate } from "./db"
+import { shutdown } from "./shutdown"
 
 const log = (msg: string, extra: Record<string, unknown> = {}) =>
   console.log(JSON.stringify({ level: "info", time: new Date().toISOString(), msg, ...extra }))
@@ -18,23 +21,37 @@ const config = configFromEnv(process.env)
 const db = await createDb(optionalEnv(process.env, "DATABASE_URL") ?? defaultDatabase)
 await migrate(db)
 
+const chat = createChatRuntime({ db })
 // In dev the Vite server serves the web app, so static hosting is production-only.
 const serveWeb = config.nodeEnv !== "development"
-const app = createApp({ db, config, webDist: serveWeb ? webDist : undefined })
+const app = createApp({ db, config, chat, webDist: serveWeb ? webDist : undefined })
 
-const server = Bun.serve({ port, fetch: app.fetch })
+let stopping = false
+const server = Bun.serve({
+  port,
+  fetch(req, server) {
+    // While stopping, tell the orchestrator's health check so it routes to the new process.
+    if (stopping && new URL(req.url).pathname === "/api/health") {
+      return Response.json({ ok: false, stopping: true }, { status: 503 })
+    }
+    return app.fetch(req, server)
+  },
+  websocket: chatWebSocket(db, chat),
+})
 log("server started", { port: server.port, env: config.nodeEnv })
 
-const shutdown = async (signal: string) => {
+const stop = async (signal: string) => {
+  if (stopping) return
+  stopping = true
   log("server stopping", { signal })
-  // Let in-flight requests finish, but never hang a deploy on a stuck connection
-  // (under the 10 s Docker stop grace period).
-  const force = setTimeout(() => process.exit(1), 8_000)
-  await server.stop()
-  await db.destroy()
+  // Never hang a deploy on a stuck connection (under the 10 s Docker stop grace period).
+  const force = setTimeout(() => {
+    log("shutdown timed out")
+    process.exit(1)
+  }, 8_000)
+  await shutdown({ server, chat, db, log })
   clearTimeout(force)
-  log("server stopped")
   process.exit(0)
 }
-process.on("SIGINT", () => void shutdown("SIGINT"))
-process.on("SIGTERM", () => void shutdown("SIGTERM"))
+process.on("SIGINT", () => void stop("SIGINT"))
+process.on("SIGTERM", () => void stop("SIGTERM"))

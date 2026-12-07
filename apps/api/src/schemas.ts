@@ -2,6 +2,7 @@
 // @intesa/api/schemas). Only zod may be imported here, directly or through the modules
 // re-exported, so a client bundle never pulls in the database driver or the server.
 export * from "./bugs/schemas"
+export * from "./chat/schemas"
 export * from "./interviews/csv"
 export * from "./interviews/schemas"
 export * from "./tasks/schemas"

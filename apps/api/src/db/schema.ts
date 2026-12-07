@@ -317,6 +317,72 @@ export type InterviewResumeTable = {
   shareToken: string
 }
 
+// A chat conversation in a workspace: a named channel, or a direct conversation of two members
+// (one member for notes to yourself). See chat/service.ts.
+export type ChatChannelTable = {
+  id: string
+  workspaceId: string
+  kind: "channel" | "direct"
+  // Channels only: unique in the workspace, lower case.
+  name: string | null
+  description: string | null
+  visibility: "public" | "private" | null
+  directKey: string | null
+  // The seq of the newest message; bumped in the transaction that writes it.
+  messageCounter: Generated<number>
+  lastMessageAt: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type ChatMemberTable = {
+  channelId: string
+  userId: string
+  // Messages up to this seq have been read.
+  lastReadSeq: Generated<number>
+  joinedAt: string
+}
+
+export type ChatMessageTable = {
+  id: string
+  channelId: string
+  seq: number
+  authorId: string
+  body: string
+  clientId: string | null
+  createdAt: string
+  editedAt: string | null
+  pinnedAt: string | null
+  // Null once the person who pinned it is gone.
+  pinnedBy: string | null
+}
+
+// A file on a chat message: a handle on a blob. messageId is null while the upload waits for
+// its message to be sent; unsent ones are swept after a day.
+export type ChatAttachmentTable = {
+  id: string
+  channelId: string
+  messageId: string | null
+  uploaderId: string
+  name: string
+  mimeType: string
+  size: number
+  blobHash: string
+  createdAt: string
+}
+
+export type ChatLinkPreviewTable = {
+  url: string
+  status: "ok" | "failed"
+  kind: "page" | "image" | null
+  title: string | null
+  description: string | null
+  imageUrl: string | null
+  siteName: string | null
+  fetchedAt: string
+}
+
 export type Database = {
   // A task's handle on a blob.
   artifacts: {
@@ -330,7 +396,7 @@ export type Database = {
     updatedAt: string
   }
   // File bytes, stored once per distinct content under their SHA-256 (hex), deleted with their
-  // last artifact or bug image.
+  // last artifact, bug image or chat attachment.
   blobs: {
     hash: string
     size: number
@@ -364,4 +430,12 @@ export type Database = {
   bugImages: BugImageTable
   interviews: InterviewTable
   interviewResumes: InterviewResumeTable
+  chatChannels: ChatChannelTable
+  chatMembers: ChatMemberTable
+  chatMessages: ChatMessageTable
+  chatMentions: { messageId: string; userId: string }
+  chatMessageTasks: { messageId: string; taskId: string }
+  chatMessageLinks: { messageId: string; url: string; position: number }
+  chatLinkPreviews: ChatLinkPreviewTable
+  chatAttachments: ChatAttachmentTable
 }

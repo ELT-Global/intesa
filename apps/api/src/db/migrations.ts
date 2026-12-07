@@ -962,6 +962,208 @@ const resumeShareLinks: Migration = {
   },
 }
 
+// Chat: channels (public or private) and direct messages between two members of a workspace.
+// Messages are numbered per channel (`seq`, like task numbers) so a member's read position is
+// one number. Mentions, task references and links are extracted when a message is written.
+const chat: Migration = {
+  async up(db) {
+    await atomically(db, async (trx) => {
+      await trx.schema
+        .createTable("chat_channels")
+        .addColumn("id", text, (c) => c.primaryKey())
+        .addColumn("workspace_id", text, (c) =>
+          c.notNull().references("workspaces.id").onDelete("cascade"),
+        )
+        .addColumn("kind", text, (c) => c.notNull().check(sql`kind in ('channel', 'direct')`))
+        .addColumn("name", text)
+        .addColumn("description", text)
+        .addColumn("visibility", text, (c) => c.check(sql`visibility in ('public', 'private')`))
+        // Direct messages: the workspace and the two user ids, sorted, so a pair has one.
+        .addColumn("direct_key", text, (c) => c.unique())
+        .addColumn("message_counter", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("last_message_at", text)
+        .addColumn("created_by", text, (c) =>
+          c.notNull().references("users.id").onDelete("cascade"),
+        )
+        .addColumn("created_at", text, notNull)
+        .addColumn("updated_at", text, notNull)
+        .execute()
+      await trx.schema
+        .createIndex("chat_channels_workspace_name")
+        .on("chat_channels")
+        .columns(["workspace_id", "name"])
+        .unique()
+        .execute()
+
+      await trx.schema
+        .createTable("chat_members")
+        .addColumn("channel_id", text, (c) =>
+          c.notNull().references("chat_channels.id").onDelete("cascade"),
+        )
+        .addColumn("user_id", text, (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("last_read_seq", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("joined_at", text, notNull)
+        .addPrimaryKeyConstraint("chat_members_pk", ["channel_id", "user_id"])
+        .execute()
+      await trx.schema
+        .createIndex("chat_members_user_id")
+        .on("chat_members")
+        .column("user_id")
+        .execute()
+
+      await trx.schema
+        .createTable("chat_messages")
+        .addColumn("id", text, (c) => c.primaryKey())
+        .addColumn("channel_id", text, (c) =>
+          c.notNull().references("chat_channels.id").onDelete("cascade"),
+        )
+        .addColumn("seq", "integer", notNull)
+        .addColumn("author_id", text, (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("body", text, notNull)
+        // The sender's id for the message, so a retried send never posts it twice.
+        .addColumn("client_id", text)
+        .addColumn("created_at", text, notNull)
+        .addColumn("edited_at", text)
+        .addUniqueConstraint("chat_messages_channel_seq", ["channel_id", "seq"])
+        .addUniqueConstraint("chat_messages_client_id", ["channel_id", "author_id", "client_id"])
+        .execute()
+
+      await trx.schema
+        .createTable("chat_mentions")
+        .addColumn("message_id", text, (c) =>
+          c.notNull().references("chat_messages.id").onDelete("cascade"),
+        )
+        .addColumn("user_id", text, (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addPrimaryKeyConstraint("chat_mentions_pk", ["message_id", "user_id"])
+        .execute()
+      await trx.schema
+        .createIndex("chat_mentions_user_id")
+        .on("chat_mentions")
+        .column("user_id")
+        .execute()
+
+      await trx.schema
+        .createTable("chat_message_tasks")
+        .addColumn("message_id", text, (c) =>
+          c.notNull().references("chat_messages.id").onDelete("cascade"),
+        )
+        .addColumn("task_id", text, (c) => c.notNull().references("tasks.id").onDelete("cascade"))
+        .addPrimaryKeyConstraint("chat_message_tasks_pk", ["message_id", "task_id"])
+        .execute()
+
+      await trx.schema
+        .createTable("chat_message_links")
+        .addColumn("message_id", text, (c) =>
+          c.notNull().references("chat_messages.id").onDelete("cascade"),
+        )
+        .addColumn("url", text, notNull)
+        .addColumn("position", "integer", notNull)
+        .addPrimaryKeyConstraint("chat_message_links_pk", ["message_id", "url"])
+        .execute()
+
+      // What a link shows as an embed, fetched once per URL and shared by every message.
+      await trx.schema
+        .createTable("chat_link_previews")
+        .addColumn("url", text, (c) => c.primaryKey())
+        .addColumn("status", text, (c) => c.notNull().check(sql`status in ('ok', 'failed')`))
+        .addColumn("kind", text, (c) => c.check(sql`kind in ('page', 'image')`))
+        .addColumn("title", text)
+        .addColumn("description", text)
+        .addColumn("image_url", text)
+        .addColumn("site_name", text)
+        .addColumn("fetched_at", text, notNull)
+        .execute()
+    })
+  },
+}
+
+// Chat messages can be pinned in their conversation, and carry files. An attachment is uploaded
+// before its message is sent (message_id null until then) and is a handle on a blob like
+// artifacts and bug images, so the release triggers now count chat attachments too.
+const chatPinsAndAttachments: Migration = {
+  async up(db) {
+    const sqlite = db.getExecutor().adapter instanceof SqliteAdapter
+    await atomically(db, async (trx) => {
+      // One column per statement: SQLite adds a single column at a time.
+      await trx.schema.alterTable("chat_messages").addColumn("pinned_at", text).execute()
+      await trx.schema
+        .alterTable("chat_messages")
+        .addColumn("pinned_by", text, (c) => c.references("users.id").onDelete("set null"))
+        .execute()
+      await trx.schema
+        .createIndex("chat_messages_pinned")
+        .on("chat_messages")
+        .columns(["channel_id", "pinned_at"])
+        .where(sql.ref("pinned_at"), "is not", null)
+        .execute()
+
+      await trx.schema
+        .createTable("chat_attachments")
+        .addColumn("id", text, (c) => c.primaryKey())
+        .addColumn("channel_id", text, (c) =>
+          c.notNull().references("chat_channels.id").onDelete("cascade"),
+        )
+        .addColumn("message_id", text, (c) => c.references("chat_messages.id").onDelete("cascade"))
+        .addColumn("uploader_id", text, (c) =>
+          c.notNull().references("users.id").onDelete("cascade"),
+        )
+        .addColumn("name", text, notNull)
+        .addColumn("mime_type", text, notNull)
+        .addColumn("size", "integer", notNull)
+        .addColumn("blob_hash", text, (c) => c.notNull().references("blobs.hash"))
+        .addColumn("created_at", text, notNull)
+        .execute()
+      await trx.schema
+        .createIndex("chat_attachments_message_id")
+        .on("chat_attachments")
+        .column("message_id")
+        .execute()
+      // Linking a sender's pending uploads, and cascading a deleted channel.
+      await trx.schema
+        .createIndex("chat_attachments_channel_uploader")
+        .on("chat_attachments")
+        .columns(["channel_id", "uploader_id"])
+        .execute()
+      await trx.schema
+        .createIndex("chat_attachments_blob_hash")
+        .on("chat_attachments")
+        .column("blob_hash")
+        .execute()
+      // The sweep of uploads never sent.
+      await trx.schema
+        .createIndex("chat_attachments_pending")
+        .on("chat_attachments")
+        .column("created_at")
+        .where(sql.ref("message_id"), "is", null)
+        .execute()
+
+      const release = sql`delete from blobs where hash = old.blob_hash
+        and not exists (select 1 from artifacts where blob_hash = old.blob_hash)
+        and not exists (select 1 from bug_images where blob_hash = old.blob_hash)
+        and not exists (select 1 from chat_attachments where blob_hash = old.blob_hash)`
+      if (sqlite) {
+        for (const table of ["artifacts", "bug_images"]) {
+          await sql`drop trigger ${sql.id(`${table}_release_blob_on_delete`)}`.execute(trx)
+          await sql`drop trigger ${sql.id(`${table}_release_blob_on_update`)}`.execute(trx)
+        }
+        for (const table of ["artifacts", "bug_images", "chat_attachments"]) {
+          await sql`create trigger ${sql.id(`${table}_release_blob_on_delete`)}
+            after delete on ${sql.table(table)} begin ${release}; end`.execute(trx)
+          await sql`create trigger ${sql.id(`${table}_release_blob_on_update`)}
+            after update of blob_hash on ${sql.table(table)} begin ${release}; end`.execute(trx)
+        }
+      } else {
+        // The existing triggers call release_blob(), so replacing it covers them.
+        await sql`create or replace function release_blob() returns trigger
+          language plpgsql as $$ begin ${release}; return null; end $$`.execute(trx)
+        await sql`create trigger chat_attachments_release_blob
+          after delete or update of blob_hash on chat_attachments
+          for each row execute function release_blob()`.execute(trx)
+      }
+    })
+  },
+}
+
 export const migrations: Record<string, Migration> = {
   "0001_initial": initial,
   "0002_tag_name_unique": tagNameIndex,
@@ -982,4 +1184,6 @@ export const migrations: Record<string, Migration> = {
   "0017_user_avatars": userAvatars,
   "0018_interviews": interviews,
   "0019_resume_share_links": resumeShareLinks,
+  "0020_chat": chat,
+  "0021_chat_pins_attachments": chatPinsAndAttachments,
 }

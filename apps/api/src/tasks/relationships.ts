@@ -201,7 +201,7 @@ export async function removeRelationship(
   if (Number(result.numDeletedRows) === 0) throw new ApiError("NOT_FOUND", "Relationship not found")
 }
 
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
+export const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 // Picker search: matches the title or the KEY-n identifier, newest activity first.
 export async function searchTasks(db: Db, workspaceId: string, q: string): Promise<TaskRef[]> {

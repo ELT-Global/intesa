@@ -1,5 +1,7 @@
 import { sql } from "kysely"
 import { createApp } from "../src/app"
+import { createChatRuntime } from "../src/chat/runtime"
+import type { FetchPreview } from "../src/chat/unfurl"
 import type { Config } from "../src/config"
 import { createDb, type Db, migrate } from "../src/db"
 
@@ -49,10 +51,15 @@ async function openDb(): Promise<Db> {
   return db
 }
 
-export async function createTestApp(overrides: Partial<Config> = {}) {
+// Link previews never reach the network in tests: by default every link has none.
+export async function createTestApp(
+  overrides: Partial<Config> = {},
+  { preview = async () => null }: { preview?: FetchPreview } = {},
+) {
   const db = await openDb()
   const config = { ...baseConfig, ...overrides }
-  return { app: createApp({ db, config }), db, config }
+  const chat = createChatRuntime({ db, preview })
+  return { app: createApp({ db, config, chat }), db, config, chat }
 }
 
 export type TestApp = Awaited<ReturnType<typeof createTestApp>>

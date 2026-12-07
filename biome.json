@@ -24,7 +24,8 @@
         "apps/api/src/tasks/schemas.ts",
         "apps/api/src/bugs/schemas.ts",
         "apps/api/src/interviews/schemas.ts",
-        "apps/api/src/interviews/csv.ts"
+        "apps/api/src/interviews/csv.ts",
+        "apps/api/src/chat/schemas.ts"
       ],
       "linter": {
         "rules": {
@@ -41,6 +42,7 @@
                       "!./bugs/schemas",
                       "!./interviews/schemas",
                       "!./interviews/csv",
+                      "!./chat/schemas",
                       "!./schemas",
                       "!../tasks/schemas"
                     ],

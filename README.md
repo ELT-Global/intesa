@@ -205,6 +205,10 @@ docker exec <container> bun -e "new (require('bun:sqlite').Database)('/data/inte
 
 The server logs startup and shutdown, and requests only when they fail: a response with status 500 or above produces one JSON error line with method, path (no query string), status and duration. There are no access logs, and request bodies, headers and cookies are never logged.
 
+## Deploys and shutdown
+
+On SIGTERM (a redeploy) or Ctrl+C the server shuts down gracefully within 8 seconds: `/api/health` answers 503, chat sockets are closed as a "service restart" so browsers reconnect to the new container, in-flight requests finish, link previews still being fetched get a moment, buffered chat read positions are written, and SQLite folds its write-ahead log into `intesa.db` before the database closes. Browsers keep chat messages that could not be sent and resend them once reconnected; the server ignores a resend of a message it already has. Keep `init: true` and a stop grace period of at least 10 seconds so the signal reaches the server and it has time to finish.
+
 ## Layout
 
 - `apps/api`: Hono API, Kysely migrations, auth, tests (`apps/api/test`).

@@ -1,3 +1,4 @@
+import { leaveWorkspaceChannels } from "../chat/service"
 import { type Db, inTransaction, isUniqueViolation, newId, now } from "../db"
 import { ApiError } from "../lib/errors"
 import type { Role } from "./membership"
@@ -112,5 +113,6 @@ export async function removeMember(db: Db, workspaceId: string, member: MemberJs
       .where("taskId", "in", inWorkspace)
       .execute()
     await trx.deleteFrom("workspaceMembers").where("id", "=", member.id).execute()
+    await leaveWorkspaceChannels(trx, workspaceId, member.userId)
   })
 }

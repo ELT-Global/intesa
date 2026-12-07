@@ -5,6 +5,7 @@ import { sql } from "kysely"
 import { version } from "../package.json"
 import { createAttemptLimiter, LOCKOUT_MS, MAX_CODE_ATTEMPTS } from "./auth/attempts"
 import { bearerToken } from "./auth/tokens"
+import { type ChatRuntime, createChatRuntime } from "./chat/runtime"
 import type { Config } from "./config"
 import type { Db } from "./db"
 import { webhookRoutes } from "./github/webhook"
@@ -13,6 +14,7 @@ import { ApiError, onError } from "./lib/errors"
 import { requestLog } from "./lib/request-log"
 import { authRoutes } from "./routes/auth"
 import { bugRoutes, projectBugRoutes, workspaceBugRoutes } from "./routes/bugs"
+import { chatRoutes, workspaceChatRoutes } from "./routes/chat"
 import { fieldRoutes, projectFieldRoutes } from "./routes/custom-fields"
 import { deviceRoutes } from "./routes/device"
 import { workspaceGithubRoutes } from "./routes/github"
@@ -35,10 +37,17 @@ export type AppDeps = {
   config: Config
   // When set, the built SPA is served from this directory.
   webDist?: string
+  // Sockets, buffered read positions and background jobs; the server drains it on shutdown.
+  chat?: ChatRuntime
 }
 
-export function createApp({ db, config, webDist }: AppDeps) {
-  const deps = { db, config, attempts: createAttemptLimiter(MAX_CODE_ATTEMPTS, LOCKOUT_MS) }
+export function createApp({ db, config, webDist, chat = createChatRuntime({ db }) }: AppDeps) {
+  const deps = {
+    db,
+    config,
+    attempts: createAttemptLimiter(MAX_CODE_ATTEMPTS, LOCKOUT_MS),
+    chat,
+  }
   const api = new Hono()
     .get("/health", async (c) => {
       // Touches the database so an orchestrator health check notices a lost connection.
@@ -61,11 +70,13 @@ export function createApp({ db, config, webDist }: AppDeps) {
     .route("/workspaces", workspaceGithubRoutes(deps))
     .route("/workspaces", workspaceBugRoutes(deps))
     .route("/workspaces", workspaceInterviewRoutes(deps))
+    .route("/workspaces", workspaceChatRoutes(deps))
     .route("/projects", projectRoutes(deps))
     .route("/projects", projectFieldRoutes(deps))
     .route("/projects", projectBugRoutes(deps))
     .route("/bugs", bugRoutes(deps))
     .route("/interviews", interviewRoutes(deps))
+    .route("/chat", chatRoutes(deps))
     // Shareable links: no session, the token in the path is the permission.
     .route("/shared", sharedResumeRoutes(deps))
     .route("/custom-fields", fieldRoutes(deps))
