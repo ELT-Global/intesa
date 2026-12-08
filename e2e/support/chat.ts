@@ -139,6 +139,30 @@ export const messageLog = (page: Page, label: string) =>
 export const composer = (page: Page, label: string) =>
   page.getByRole("textbox", { name: `Message ${label}`, exact: true })
 
+type CodeMirrorContent = {
+  cmTile?: { root?: { view?: { state: { doc: { toString(): string } } } } }
+}
+
+/**
+ * The Markdown in a message box (or the edit box): the textarea's value while the editor is
+ * still loading, then CodeMirror's document, since the live preview hides markers away from
+ * the caret and the placeholder sits in the same element.
+ */
+export const composerText = (box: Locator) =>
+  box.evaluate((el) => {
+    if (el instanceof HTMLTextAreaElement) return el.value
+    return (el as CodeMirrorContent).cmTile?.root?.view?.state.doc.toString() ?? null
+  })
+
+export const expectComposerText = (box: Locator, text: string, options?: { timeout?: number }) =>
+  expect.poll(() => composerText(box), options).toBe(text)
+
+/**
+ * Waits for the live Markdown editor to replace the textarea the box starts as. Needed before
+ * Enter in a list or code block: the textarea simply sends.
+ */
+export const expectLiveComposer = (box: Locator) => expect(box).toHaveClass(/\bcm-content\b/)
+
 /** The message by `author` whose text contains `text`. */
 export const message = (scope: Page | Locator, author: string, text: string | RegExp) =>
   scope.getByRole("article", { name: new RegExp(`^${author}, `) }).filter({ hasText: text })
@@ -171,4 +195,32 @@ export async function chatPair(page: Page, browser: Browser) {
   const graceId = await currentUserId(grace)
   await addMember(page, workspaceId, graceEmail)
   return { slug, workspaceId, adaId: await currentUserId(page), graceId, grace, graceEmail }
+}
+
+/** A chat popup in the dock, e.g. "Chat with Grace Hopper" or "#launch chat". */
+export const chatPopup = (page: Page, name: string) =>
+  page.getByRole("region", { name, exact: true })
+
+export const popupLog = (popup: Locator, label: string) =>
+  popup.getByRole("log", { name: `Messages in ${label}` })
+
+export const popupComposer = (popup: Locator, label: string) =>
+  popup.getByRole("textbox", { name: `Message ${label}`, exact: true })
+
+/** The chat toast whose title mentions `who`. */
+export const chatToast = (page: Page, who: string | RegExp) =>
+  page.getByRole("region", { name: "Notifications" }).getByRole("status").filter({ hasText: who })
+
+/**
+ * Opens chat until the socket is up, then moves to Home through the nav (same tab, so the
+ * socket stays open): the page where chat popups show.
+ */
+export async function connectAndLeaveChat(page: Page, slug: string, name = "Ada Lovelace") {
+  await page.goto(`/w/${slug}/chat`)
+  await expectChatConnected(page, name)
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: "Home" })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/home$`))
 }

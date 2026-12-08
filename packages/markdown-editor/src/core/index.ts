@@ -42,6 +42,7 @@ export {
   isAlertTitleLine,
   isInBlockquote,
 } from "./blockquotes"
+export { type Highlights, highlightPattern, highlights } from "./chips"
 export {
   codeBlockBackspace,
   codeBlockDedent,
@@ -87,5 +88,6 @@ export {
 } from "./lists"
 export { codeBlockAt, inCode } from "./shared/code"
 export { cursorOnLine, cursorTouches } from "./shared/cursor"
+export { enterOrSubmit, newlineContinue } from "./submit"
 export { TableWidget, tableRevealed } from "./tables"
 export { editorTheme } from "./theme"

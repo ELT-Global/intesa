@@ -61,6 +61,75 @@
   --color-chart-grid: var(--chart-grid);
 }
 
+/* Chat dock: a collapsed popup's header when channel messages arrive. */
+@theme {
+  --animate-dock-glow: dock-glow 1.4s ease-out both;
+  --animate-dock-tint: dock-tint 1.4s ease-out both;
+  --animate-dock-blip: dock-blip 1.6s cubic-bezier(0.23, 1, 0.32, 1) both;
+
+  /* A soft wash of colour sweeps across the bar and fades. */
+  @keyframes dock-glow {
+    0% {
+      opacity: 0;
+      background-position: 120% 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    75% {
+      opacity: 1;
+      background-position: -20% 0;
+    }
+    100% {
+      opacity: 0;
+      background-position: -20% 0;
+    }
+  }
+  @keyframes dock-tint {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    25%,
+    70% {
+      opacity: 1;
+    }
+  }
+  /* A message dot pops in, hops twice and goes. */
+  @keyframes dock-blip {
+    0% {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    12% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+    20% {
+      transform: scale(1) translateY(0);
+    }
+    32% {
+      transform: translateY(-4px);
+    }
+    44% {
+      transform: translateY(0);
+    }
+    54% {
+      transform: translateY(-2px);
+    }
+    64% {
+      transform: translateY(0);
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(0);
+    }
+  }
+}
+
 :root {
   --viz-blue-l: #2a78d6;
   --viz-blue-d: #3987e5;

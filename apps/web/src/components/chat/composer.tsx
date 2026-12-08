@@ -1,18 +1,10 @@
 import { CHAT_ATTACHMENT_ACCEPT, CHAT_MESSAGE_MAX } from "@intesa/api/schemas"
+import type { MarkdownEditorHandle } from "@intesa/markdown-editor"
 import { TASK_STATUSES, type TaskStatus } from "@intesa/task-query"
 import { useQuery } from "@tanstack/react-query"
 import { Paperclip, SendHorizontal, X } from "lucide-react"
-import {
-  type ClipboardEvent,
-  type KeyboardEvent,
-  type Ref,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react"
+import { type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react"
+import { MarkdownEditor } from "@/components/markdown-editor"
 import { StatusIcon } from "@/components/tasks/properties"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -26,27 +18,34 @@ import {
   toWire,
   triggerAt,
 } from "@/lib/chat/mentions"
+import { preloadEditorWhenIdle } from "@/lib/preload-editor"
 import { membersQuery } from "@/lib/queries"
 import { taskSearchQuery } from "@/lib/tasks"
 import { cn } from "@/lib/utils"
 import { UploadChips, useUploads } from "./composer-files"
 
-/** Lets the conversation hand the composer files dropped anywhere on it. */
-export type ComposerHandle = { addFiles: (files: readonly File[]) => void }
+/**
+ * Lets the conversation hand the composer files dropped anywhere on it, and move focus into the
+ * box (caret at the end the first time, where it was after that).
+ */
+export type ComposerHandle = { addFiles: (files: readonly File[]) => void; focus: () => void }
 
 type Option =
   | { kind: "person"; id: string; name: string; email: string; avatarUrl: string | null }
   | { kind: "task"; id: string; key: string; title: string; status: string }
 
-const MAX_HEIGHT = 240
+// The box is live Markdown once the editor chunk is in; until then it is a plain textarea. Start
+// fetching the chunk as soon as chat is on its way, so the box is normally live from the start.
+preloadEditorWhenIdle()
 
 const asStatus = (s: string): TaskStatus =>
   (TASK_STATUSES as readonly string[]).includes(s) ? (s as TaskStatus) : "todo"
 
 /**
- * The message box: Markdown text that grows with its content, Enter to send and Shift+Enter
- * for a new line, with suggestions for people after "@" and tasks after "#". Picked people are
- * shown as @Name and sent as <@id>. With `channelId`, files can be attached (picked, pasted or
+ * The message box: live Markdown that grows with its content. Enter sends, except in a code
+ * block or a list (where it adds a line, and an empty item ends the list); Shift+Enter always
+ * adds a line. "@" suggests people and "#" tasks; picked people are shown as @Name chips and
+ * sent as <@id>. With `channelId`, files can be attached (picked, pasted or
  * dropped on the conversation); they upload at once and the message can go once they are up.
  * Also used, with `initial`, to edit a sent message.
  */
@@ -91,12 +90,13 @@ export function Composer({
   const attach = channelId !== undefined && !editing
   const files = useUploads(attach ? channelId : undefined, draft?.attachments ?? [])
   const picker = useRef<HTMLInputElement>(null)
-  useImperativeHandle(ref, () => ({ addFiles: files.add }), [files.add])
+  const box = useRef<MarkdownEditorHandle>(null)
+  useImperativeHandle(ref, () => ({ addFiles: files.add, focus: () => box.current?.focus() }), [
+    files.add,
+  ])
   const [caret, setCaret] = useState(text.length)
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState<number | null>(null)
-  const box = useRef<HTMLTextAreaElement>(null)
-  const pendingCaret = useRef<number | null>(null)
   const listId = useId()
 
   const members = useQuery(membersQuery(workspaceId)).data ?? []
@@ -132,21 +132,6 @@ export function Composer({
     ? (!empty || !!allowEmpty) && tooLong <= 0
     : (!empty || files.ready.length > 0) && !blocked
 
-  // Grow with the content up to a limit, then scroll.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measures after every text change
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    el.style.height = "auto"
-    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`
-    el.style.overflowY = el.scrollHeight > MAX_HEIGHT ? "auto" : "hidden"
-    const at = pendingCaret.current
-    if (at !== null) {
-      pendingCaret.current = null
-      el.setSelectionRange(at, at)
-    }
-  }, [text])
-
   const ready = files.ready
   useEffect(() => {
     if (draftKey && !editing) {
@@ -154,17 +139,8 @@ export function Composer({
     }
   }, [draftKey, editing, text, ready])
 
-  useEffect(() => {
-    if (!autoFocus) return
-    const el = box.current
-    el?.focus()
-    // Editing starts at the end of the text.
-    el?.setSelectionRange(el.value.length, el.value.length)
-  }, [autoFocus])
-
-  function change(value: string, at: number) {
+  function change(value: string) {
     setText(value)
-    setCaret(at)
     setActive(0)
     if (value.trim() && !editing) onTyping?.()
   }
@@ -179,9 +155,8 @@ export function Composer({
       insert = option.key
     }
     const next = applyCompletion(text, trigger, caret, insert)
-    pendingCaret.current = next.caret
-    setText(next.text)
-    setCaret(next.caret)
+    // Reported back through onChange and onSelectionChange, like typing.
+    box.current?.setText(next.text, next.caret)
     setActive(0)
     // "@Grace Hopper " still reads as a query that matches her, so without this the list
     // would stay open and the next Enter would pick her again instead of sending.
@@ -192,6 +167,7 @@ export function Composer({
     if (!canSend) return
     onSubmit(empty ? "" : wire.replace(/\s+$/, ""), editing ? [] : files.ready)
     if (!editing) {
+      box.current?.setText("")
       setText("")
       setCaret(0)
       setDismissed(null)
@@ -200,44 +176,42 @@ export function Composer({
     }
   }
 
-  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    if (!attach) return
+  // Pasted files (a screenshot, a copied file) become attachments, never text in the box.
+  function onPaste(e: ClipboardEvent): boolean {
+    if (!attach || !e.clipboardData) return false
     const pasted = pastedFiles(e.clipboardData, new Date())
-    if (pasted.length === 0) return
-    e.preventDefault()
+    if (pasted.length === 0) return false
     files.add(pasted)
+    return true
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.nativeEvent.isComposing) return
+  // Seen before the editor's own keys; true takes the key. Enter to send is the editor's
+  // (onSubmit), since it knows when Enter belongs to a code block or a list instead.
+  function onKey(e: KeyboardEvent): boolean {
     if (options.length > 0) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault()
         const step = e.key === "ArrowDown" ? 1 : -1
         setActive((current + step + options.length) % options.length)
-        return
+        return true
       }
       if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault()
         accept(options[current])
-        return
+        return true
       }
       if (e.key === "Escape") {
-        e.preventDefault()
         setDismissed(trigger?.start ?? null)
-        return
+        return true
       }
     }
     if (e.key === "Escape" && onCancel) {
-      e.preventDefault()
       onCancel()
-    } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault()
-      submit()
-    } else if (e.key === "ArrowUp" && text === "" && onEditLast) {
-      e.preventDefault()
-      onEditLast()
+      return true
     }
+    if (e.key === "ArrowUp" && text === "" && onEditLast) {
+      onEditLast()
+      return true
+    }
+    return false
   }
 
   return (
@@ -250,7 +224,7 @@ export function Composer({
           className="absolute bottom-full left-0 z-30 mb-1.5 max-h-72 w-[min(22rem,100%)] overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
         >
           {options.map((o, i) => (
-            // biome-ignore lint/a11y/useKeyWithClickEvents: the textarea handles the keys (listbox pattern)
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the message box handles the keys (listbox pattern)
             <div
               key={o.id}
               id={optionId(i)}
@@ -320,23 +294,28 @@ export function Composer({
               />
             </>
           )}
-          <textarea
+          <MarkdownEditor
             ref={box}
-            rows={1}
+            variant="chat"
+            className="min-w-0 flex-1"
             value={text}
-            aria-label={label}
+            onChange={change}
+            onSelectionChange={setCaret}
+            label={label}
             placeholder={label}
-            aria-autocomplete="list"
-            aria-controls={options.length ? listId : undefined}
-            aria-activedescendant={current >= 0 ? optionId(current) : undefined}
-            aria-invalid={tooLong > 0 || undefined}
-            onChange={(e) => change(e.target.value, e.target.selectionStart)}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={onKeyDown}
+            autoFocus={autoFocus}
+            onKey={onKey}
+            onSubmit={submit}
             onPaste={onPaste}
+            contentAttributes={{
+              "aria-autocomplete": "list",
+              "aria-controls": options.length ? listId : undefined,
+              "aria-activedescendant": current >= 0 ? optionId(current) : undefined,
+              "aria-invalid": tooLong > 0 ? "true" : undefined,
+            }}
+            highlights={{ mentions: [...mentions.current.keys()], tasks: true }}
             onBlur={() => setDismissed(trigger?.start ?? null)}
             onFocus={() => setDismissed(null)}
-            className="min-h-7 flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-5 outline-none placeholder:text-muted-foreground"
           />
           {editing ? (
             <div className="flex shrink-0 items-center gap-1">

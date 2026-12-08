@@ -47,10 +47,11 @@ interface Ready {
  * Live-preview markdown editor. The first paint is a plain textarea so typing never waits on
  * the CodeMirror chunk; once it arrives the editor replaces it in place, keeping focus,
  * caret and text. When the chunk is already cached the editor renders immediately.
- * If the chunk cannot be fetched the textarea simply stays.
+ * If the chunk cannot be fetched the textarea simply stays. A `ref` reaches whichever of the
+ * two is mounted.
  */
 export function MarkdownEditor(props: MarkdownEditorProps) {
-  const { className, onFocus, onBlur, onKeyDown } = props
+  const { className, variant, onFocus, onBlur, onKeyDown } = props
   const [ready, setReady] = useState<Ready | null>(() =>
     loaded ? { View: loaded, restore: null } : null,
   )
@@ -80,7 +81,9 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
     // biome-ignore lint/a11y/noStaticElementInteractions: events bubble from the field inside; nothing here is interactive
     <div
       ref={wrapper}
-      className={className ? `cm-doc-editor ${className}` : "cm-doc-editor"}
+      className={["cm-doc-editor", variant === "chat" && "cm-chat", className]
+        .filter(Boolean)
+        .join(" ")}
       data-editor={ready ? "ready" : "loading"}
       onFocus={onFocus}
       onBlur={onBlur}

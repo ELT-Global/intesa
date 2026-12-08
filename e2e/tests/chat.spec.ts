@@ -8,6 +8,8 @@ import {
   composer,
   createChannelViaApi,
   expectChatConnected,
+  expectComposerText,
+  expectLiveComposer,
   message,
   messageLog,
   messagesViaApi,
@@ -45,9 +47,14 @@ test("creates a public channel, sends Markdown, then edits and deletes the messa
   await expect(channelLink(page, "launch-room")).toHaveAttribute("aria-current", "page")
 
   const box = composer(page, "#launch-room")
+  await expectLiveComposer(box)
   await box.fill("**Ship it** with `bun run build`\n\n- first item\n- second item")
+  // Enter on a list item continues the list, on the empty item ends it, and then sends.
   await box.press("Enter")
-  await expect(box).toHaveValue("")
+  await box.press("Enter")
+  await expectComposerText(box, "**Ship it** with `bun run build`\n\n- first item\n- second item\n")
+  await box.press("Enter")
+  await expectComposerText(box, "")
 
   const log = messageLog(page, "#launch-room")
   const sent = message(log, "Ada Lovelace", "Ship it")
@@ -61,7 +68,7 @@ test("creates a public channel, sends Markdown, then edits and deletes the messa
   await box.press("ArrowUp")
   const edit = page.getByRole("textbox", { name: "Edit message" })
   await expect(edit).toBeFocused()
-  await expect(edit).toHaveValue("**Ship it** with `bun run build`\n\n- first item\n- second item")
+  await expectComposerText(edit, "**Ship it** with `bun run build`\n\n- first item\n- second item")
   await edit.fill("**Shipped** with `bun run build`")
   await edit.press("Enter")
   await expect(edit).toBeHidden()
@@ -102,14 +109,14 @@ test("mentions a member and references a task picked from the suggestions", asyn
   const people = page.getByRole("listbox", { name: "People" })
   await expect(people.getByRole("option")).toHaveCount(1)
   await people.getByRole("option", { name: /Grace Hopper/ }).click()
-  await expect(box).toHaveValue("Hey @Grace Hopper ")
+  await expectComposerText(box, "Hey @Grace Hopper ")
 
   await box.pressSequentially("please look at #login")
   await expect(people).toBeHidden()
   const tasks = page.getByRole("listbox", { name: "Tasks" })
   await tasks.getByRole("option", { name: /Fix login redirect/ }).click()
   await expect(tasks).toBeHidden()
-  await expect(box).toHaveValue(`Hey @Grace Hopper please look at ${task.key} `)
+  await expectComposerText(box, `Hey @Grace Hopper please look at ${task.key} `)
   await box.press("Enter")
 
   const sent = message(messageLog(page, "#general"), "Ada Lovelace", "please look at")
@@ -141,7 +148,7 @@ test("picking a mention closes the suggestions, so Enter sends the message", asy
   await people.getByRole("option", { name: /Grace Hopper/ }).click()
   await expect(people).toBeHidden({ timeout: 2000 })
   await box.press("Enter")
-  await expect(box).toHaveValue("", { timeout: 2000 })
+  await expectComposerText(box, "", { timeout: 2000 })
   await expect(
     message(messageLog(page, "#general"), "Ada Lovelace", "Thanks").getByText("@Grace Hopper"),
   ).toBeVisible({ timeout: 2000 })

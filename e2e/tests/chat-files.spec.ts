@@ -8,6 +8,8 @@ import {
   createChannelViaApi,
   csvFile,
   expectChatConnected,
+  expectComposerText,
+  expectLiveComposer,
   message,
   messageLog,
   messagesViaApi,
@@ -92,7 +94,7 @@ test("files picked with the paperclip upload as chips and go out with the messag
 
   await box.fill("Mockup and numbers for review")
   await box.press("Enter")
-  await expect(box).toHaveValue("")
+  await expectComposerText(box, "")
   await expect(chips(page)).toBeHidden()
 
   const log = messageLog(page, "#design")
@@ -128,14 +130,19 @@ test("a pasted image becomes a timestamped file; pasted text is left to the box"
   const { slug, channel } = await adaChannel(page, "shots")
   await page.goto(`/w/${slug}/chat/${channel.id}`)
   const box = composer(page, "#shots")
+  // The editor inserts pasted text itself, so the pastes are checked against the live box.
+  await expectLiveComposer(box)
 
   // Copying a spreadsheet range puts text and a picture of it on the clipboard: the text wins.
-  expect(await paste(box, { text: "Q1\t120", files: [pngFile("image.png")] })).toBe(true)
-  expect(await paste(box, { text: "just words" })).toBe(true)
+  await paste(box, { text: "Q1\t120", files: [pngFile("image.png")] })
+  await paste(box, { text: " just words" })
+  await expectComposerText(box, "Q1\t120 just words")
   await expect(chips(page)).toBeHidden()
 
-  // A screenshot arrives as "image.png" and is named from the time it was pasted.
+  // A screenshot arrives as "image.png" and is named from the time it was pasted; it becomes a
+  // file, and nothing is added to the text.
   expect(await paste(box, { files: [pngFile("image.png")] })).toBe(false)
+  await expectComposerText(box, "Q1\t120 just words")
   const remove = chips(page).getByRole("button", { name: /^Remove / })
   await expect(remove).toHaveAccessibleName(/^Remove pasted-\d{4}-\d{2}-\d{2}-\d{4}\.png$/)
   const name = ((await remove.getAttribute("aria-label")) ?? "").replace(/^Remove /, "")

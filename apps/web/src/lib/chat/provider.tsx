@@ -4,7 +4,7 @@ import {
   type ChatServerEvent,
 } from "@intesa/api/schemas"
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useRouter } from "@tanstack/react-router"
 import {
   createContext,
   type ReactNode,
@@ -29,6 +29,7 @@ import {
   applyRead,
   applyUpdated,
 } from "./cache"
+import { dock, isChatPath } from "./dock"
 import { enqueue, flushOutbox, retryOutbox, setOutboxNotice, settleOutbox } from "./outbox"
 import { conversationsQuery } from "./queries"
 import { chatBadge } from "./summaries"
@@ -37,6 +38,9 @@ import { TYPING_SEND_EVERY_MS, TypingStore } from "./typing"
 /** The conversation on screen, and whether its newest messages are in view. */
 export type Viewing = { channelId: string; atBottom: boolean }
 
+/** The chat page's own conversation; each dock popup reports under its own key. */
+export const PAGE_SURFACE = "page"
+
 type ChatContextValue = {
   workspace: Workspace
   meId: string
@@ -44,7 +48,8 @@ type ChatContextValue = {
   online: ReadonlySet<string>
   typing: TypingStore
   sendTyping: (channelId: string) => void
-  setViewing: (viewing: Viewing | null) => void
+  /** Where a conversation is on screen: the page, or an expanded popup (`surface`). */
+  setViewing: (surface: string, viewing: Viewing | null) => void
   send: (channelId: string, body: string, attachments: ChatAttachment[]) => void
   retry: (clientId: string) => void
 }
@@ -81,8 +86,9 @@ function memberName(qc: QueryClient, workspaceId: string, userId: string) {
 
 /**
  * One chat socket per tab, for the whole workspace: it keeps the chat caches current, counts
- * unread messages for the nav badge and the tab title, and shows toasts for direct messages
- * and mentions that arrive while you are looking elsewhere.
+ * unread messages for the nav badge and the tab title, shows toasts for direct messages and
+ * mentions that arrive while you are looking elsewhere, and tells the chat dock (lib/chat/dock)
+ * about every message from someone else.
  */
 export function ChatProvider({
   workspace,
@@ -95,11 +101,12 @@ export function ChatProvider({
 }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const router = useRouter()
   const [connected, setConnected] = useState(false)
   const [socketOnline, setSocketOnline] = useState<ReadonlySet<string> | null>(null)
   const [typing] = useState(() => new TypingStore())
   const socket = useRef<WebSocket | null>(null)
-  const viewing = useRef<Viewing | null>(null)
+  const viewing = useRef(new Map<string, Viewing>())
   const lastTyping = useRef(new Map<string, number>())
 
   const { data } = useQuery({
@@ -108,20 +115,25 @@ export function ChatProvider({
     refetchInterval: connected ? false : 30_000,
   })
 
-  const latest = useRef({ workspace, meId, navigate })
-  latest.current = { workspace, meId, navigate }
+  const latest = useRef({ workspace, meId, navigate, router })
+  latest.current = { workspace, meId, navigate, router }
 
-  const isReading = useCallback(
-    (channelId: string) =>
-      viewing.current?.channelId === channelId && viewing.current.atBottom && attentive(),
+  const onScreen = useCallback(
+    (channelId: string, atBottom = false) =>
+      [...viewing.current.values()].some(
+        (v) => v.channelId === channelId && (!atBottom || v.atBottom),
+      ),
     [],
+  )
+  const isReading = useCallback(
+    (channelId: string) => onScreen(channelId, true) && attentive(),
+    [onScreen],
   )
 
   const notifyMessage = useCallback(
     async (workspaceId: string, message: ChatMessage) => {
-      const { workspace, meId, navigate } = latest.current
+      const { workspace, meId, navigate, router } = latest.current
       if (workspaceId !== workspace.id || message.author.id === meId) return
-      if (viewing.current?.channelId === message.channelId && attentive()) return
       const key = chatKeys.conversations(workspaceId)
       let summary = qc
         .getQueryData<ChatConversations>(key)
@@ -134,7 +146,15 @@ export function ChatProvider({
         summary = fresh?.conversations.find((c) => c.id === message.channelId)
       }
       const direct = summary?.kind === "direct"
-      if (!direct && !message.mentions.includes(meId)) return
+      const mentionsMe = message.mentions.includes(meId)
+      dock.arrive(workspaceId, { channelId: message.channelId, direct, mentionsMe })
+      if (!direct && !mentionsMe) return
+      // Already in front of them: on the page, or in a popup (perhaps just brought back up).
+      const onChat = isChatPath(router.state.location.pathname)
+      const inPopup =
+        !onChat &&
+        dock.get(workspaceId).some((p) => p.channelId === message.channelId && !p.collapsed)
+      if ((onScreen(message.channelId) || inPopup) && attentive()) return
       const nameOf = (id: string) => memberName(qc, workspaceId, id)
       toast({
         id: `chat-${message.channelId}`,
@@ -143,14 +163,20 @@ export function ChatProvider({
           : `${message.author.name} in #${summary?.name ?? "a channel"}`,
         description: previewOfMessage(message, nameOf),
         icon: <Avatar name={message.author.name} src={message.author.avatarUrl} size="lg" />,
-        onSelect: () =>
+        // Away from the chat page it opens in a popup, so you can answer without leaving.
+        onSelect: () => {
+          if (!isChatPath(router.state.location.pathname)) {
+            dock.open(workspaceId, message.channelId, { focus: true })
+            return
+          }
           void navigate({
             to: "/w/$slug/chat/$channelId",
             params: { slug: workspace.slug, channelId: message.channelId },
-          }),
+          })
+        },
       })
     },
-    [qc],
+    [qc, onScreen],
   )
 
   const handle = useCallback(
@@ -188,11 +214,12 @@ export function ChatProvider({
           break
         case "channel.removed":
           applyChannelRemoved(qc, event.workspaceId, event.channelId)
+          dock.close(event.workspaceId, event.channelId)
           if (
-            viewing.current?.channelId === event.channelId &&
+            viewing.current.get(PAGE_SURFACE)?.channelId === event.channelId &&
             event.workspaceId === workspace.id
           ) {
-            viewing.current = null
+            viewing.current.delete(PAGE_SURFACE)
             void navigate({ to: "/w/$slug/chat", params: { slug: workspace.slug } })
           }
           break
@@ -293,8 +320,9 @@ export function ChatProvider({
     send(ws, { type: "typing", channelId })
   }, [])
 
-  const setViewing = useCallback((next: Viewing | null) => {
-    viewing.current = next
+  const setViewing = useCallback((surface: string, next: Viewing | null) => {
+    if (next) viewing.current.set(surface, next)
+    else viewing.current.delete(surface)
   }, [])
 
   const workspaceId = workspace.id

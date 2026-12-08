@@ -1,8 +1,10 @@
 import { EditorView } from "@codemirror/view"
 
+// Size and leading come from custom properties so a variant (the chat box) can set them from
+// plain CSS; these injected styles would otherwise win over the stylesheet's layer.
 export const editorTheme = EditorView.theme({
   "&": {
-    fontSize: "15px",
+    fontSize: "var(--cm-font-size, 15px)",
     fontFamily: "var(--font-sans)",
     background: "transparent !important",
     color: "var(--foreground)",
@@ -13,7 +15,7 @@ export const editorTheme = EditorView.theme({
   ".cm-scroller": {
     background: "transparent !important",
     fontFamily: "inherit",
-    lineHeight: "1.75",
+    lineHeight: "var(--cm-line-height, 1.75)",
     overflowX: "hidden",
   },
   ".cm-content": {

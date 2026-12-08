@@ -60,7 +60,7 @@ export function MutationErrorNotice() {
   return (
     <div
       role={error ? "alert" : "status"}
-      className={`fixed bottom-4 right-4 z-[60] flex max-w-sm items-start gap-2 rounded-lg border border-border bg-popover px-3 py-2 text-[13px] shadow-lg ${error ? "text-destructive-foreground" : "text-foreground"}`}
+      className={`fixed bottom-[calc(var(--chat-dock-height,0rem)+1rem)] right-4 z-[60] flex max-w-sm items-start gap-2 rounded-lg border border-border bg-popover px-3 py-2 text-[13px] shadow-lg ${error ? "text-destructive-foreground" : "text-foreground"}`}
     >
       <span className="flex-1">{notice.message}</span>
       <Button variant="ghost" size="xs" icon aria-label="Dismiss" onClick={() => setNotice(null)}>

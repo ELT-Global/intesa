@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router"
 import { useEffect } from "react"
+import { ChatDock } from "@/components/chat/chat-dock"
 import { Message } from "@/components/page"
 import { AppShell } from "@/components/shell/app-shell"
 import { Skeleton } from "@/components/skeleton"
@@ -41,12 +42,14 @@ function WorkspaceLayout() {
     )
   }
 
-  // Chat lives at the workspace level so its badge, title count and toasts work on every page.
+  // Chat lives at the workspace level so its badge, title count, toasts and popups work on
+  // every page.
   return (
     <ChatProvider workspace={workspace} meId={me.id}>
       <AppShell workspace={workspace} workspaces={workspaces}>
         <Outlet />
       </AppShell>
+      <ChatDock />
     </ChatProvider>
   )
 }

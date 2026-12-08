@@ -41,8 +41,8 @@
     background: transparent;
     padding: 0.25rem 0;
     font: inherit;
-    font-size: 15px;
-    line-height: 1.75;
+    font-size: var(--cm-font-size, 15px);
+    line-height: var(--cm-line-height, 1.75);
     color: var(--foreground);
     outline: none;
   }
@@ -436,6 +436,61 @@
   .cm-doc-editor .cm-lp-task-checked {
     color: var(--foreground);
     opacity: 0.7;
+  }
+
+  /* ── Mentions & task keys ─────────────────────────────────────────────── */
+  /* Picked people and task keys read as chips, like in a sent message; the text stays plain. */
+
+  .cm-doc-editor .cm-lp-mention {
+    border-radius: 4px;
+    padding: 0 2px;
+    background: var(--muted);
+    font-weight: 500;
+  }
+
+  .cm-doc-editor .cm-lp-taskref {
+    border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    border-radius: 4px;
+    padding: 0 0.3em;
+    background: color-mix(in oklab, var(--muted) 55%, transparent);
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    color: var(--subtle-foreground, var(--muted-foreground));
+  }
+
+  /* ── Chat variant ─────────────────────────────────────────────────────── */
+  /* The message box: chat's 13.5px text, headings no bigger than a sent message shows them,
+     growing with its content up to 240px and then scrolling. */
+
+  .cm-doc-editor.cm-chat {
+    --cm-font-size: 13.5px;
+    --cm-line-height: 1.25rem;
+  }
+
+  .cm-chat .cm-scroller,
+  .cm-chat .cm-plain {
+    max-height: 240px;
+  }
+
+  .cm-chat .cm-plain {
+    overflow-y: auto;
+  }
+
+  .cm-chat :is(.cm-lp-h1, .cm-lp-h2, .cm-lp-h3, .cm-lp-h4, .cm-lp-h5, .cm-lp-h6) {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: normal;
+    line-height: inherit;
+  }
+
+  .cm-chat .cm-lp-codeblock {
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .cm-chat .cm-lp-image,
+  .cm-chat .cm-lp-video video {
+    max-height: 10rem;
   }
 
   /* ── Ghost syntax markers ─────────────────────────────────────────────── */

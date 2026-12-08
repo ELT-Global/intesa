@@ -4,6 +4,8 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { Paperclip } from "lucide-react"
 import {
   type DragEvent,
+  type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -25,8 +27,9 @@ import {
 } from "@/lib/chat/api"
 import { applyRead } from "@/lib/chat/cache"
 import { outboxSnapshot, subscribeOutbox } from "@/lib/chat/outbox"
-import { useChat } from "@/lib/chat/provider"
+import { PAGE_SURFACE, useChat } from "@/lib/chat/provider"
 import { channelQuery, conversationsQuery, messagesQuery } from "@/lib/chat/queries"
+import { documentContext, typeToFocus } from "@/lib/chat/type-to-focus"
 import { typingLabel } from "@/lib/chat/typing"
 import { membersQuery, meQuery } from "@/lib/queries"
 import { cn } from "@/lib/utils"
@@ -68,10 +71,66 @@ export function Conversation({ channelId, at }: { channelId: string; at?: number
   const detail = useQuery(channelQuery(channelId))
   if (detail.isPending) return <ConversationSkeleton />
   if (detail.isError) return <ConversationMissing error={detail.error} />
-  return <ConversationView detail={detail.data} at={at} />
+  return <ConversationPage detail={detail.data} at={at} />
 }
 
-function ConversationView({ detail, at }: { detail: ChannelDetail; at?: number }) {
+function ConversationPage({ detail, at }: { detail: ChannelDetail; at?: number }) {
+  const composer = useRef<ComposerHandle>(null)
+  useTypeToFocus(composer)
+  return (
+    <ConversationBody
+      detail={detail}
+      surface={PAGE_SURFACE}
+      at={at}
+      header={<ConversationHeader detail={detail} />}
+      composerRef={composer}
+      autoFocus={matchMedia("(pointer: fine)").matches}
+    />
+  )
+}
+
+/**
+ * Keys typed while nothing in particular has focus go to the message box, Slack-style, so a
+ * click on the conversation never costs the next keystroke. The key is not swallowed: focus
+ * moves first and the character lands in the box.
+ */
+function useTypeToFocus(composer: RefObject<ComposerHandle | null>) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (typeToFocus(e, documentContext(e))) composer.current?.focus()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [composer])
+}
+
+/**
+ * A conversation's messages, typing notice and message box, with everything that keeps them
+ * honest: marking it read, the "New" divider, unsent messages, editing and dropped files.
+ * Shared by the chat page and the dock popups; `surface` tells the provider which of them is
+ * showing it, and an inactive one (a collapsed popup) neither counts as reading nor marks read.
+ */
+export function ConversationBody({
+  detail,
+  surface,
+  at,
+  active = true,
+  compact = false,
+  header,
+  composerRef,
+  autoFocus,
+}: {
+  detail: ChannelDetail
+  surface: string
+  /** Seq of a message to jump to (search results, chat page only). */
+  at?: number
+  active?: boolean
+  /** Narrow, for a popup. */
+  compact?: boolean
+  header?: ReactNode
+  composerRef?: RefObject<ComposerHandle | null>
+  autoFocus?: boolean
+}) {
   const { workspace, meId, setViewing, send, sendTyping } = useChat()
   const { data: me } = useSuspenseQuery(meQuery)
   const qc = useQueryClient()
@@ -141,33 +200,40 @@ function ConversationView({ detail, at }: { detail: ChannelDetail; at?: number }
     [outbox, channelId, meId],
   )
 
-  // Where the "New" divider goes: the read position as it was when the conversation opened.
+  // Where the "New" divider goes: the read position as it was when the conversation opened
+  // (or, for a popup, when it was last expanded).
   const summary = useQuery({
     ...conversationsQuery(workspace.id),
     select: (d) => d.conversations.find((c) => c.id === channelId),
   }).data
-  const [unreadAfterSeq, setUnreadAfterSeq] = useState<number | null | undefined>(() => {
+  const readPosition = useCallback(() => {
     const known = qc
       .getQueryData<ChatConversations>(chatKeys.conversations(workspace.id))
       ?.conversations.find((c) => c.id === channelId)
     return known ? (known.unread > 0 ? known.lastReadSeq : null) : undefined
-  })
+  }, [qc, workspace.id, channelId])
+  const [unreadAfterSeq, setUnreadAfterSeq] = useState<number | null | undefined>(readPosition)
   useEffect(() => {
     if (unreadAfterSeq !== undefined || !summary) return
     setUnreadAfterSeq(summary.unread > 0 ? summary.lastReadSeq : null)
   }, [summary, unreadAfterSeq])
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) setUnreadAfterSeq(readPosition())
+    wasActive.current = active
+  }, [active, readPosition])
 
   useEffect(() => {
-    setViewing({ channelId, atBottom })
-  }, [setViewing, channelId, atBottom])
-  useEffect(() => () => setViewing(null), [setViewing])
+    setViewing(surface, active ? { channelId, atBottom } : null)
+  }, [setViewing, surface, active, channelId, atBottom])
+  useEffect(() => () => setViewing(surface, null), [setViewing, surface])
 
   // Read up to the newest message while it is on screen in a focused tab.
   const win = messages.data
   const newestSeq = win && !win.hasNewer ? (win.messages.at(-1)?.seq ?? 0) : 0
   const marked = useRef(0)
   useEffect(() => {
-    if (!joined || !attentive || !atBottom || newestSeq === 0) return
+    if (!joined || !active || !attentive || !atBottom || newestSeq === 0) return
     if (newestSeq <= Math.max(marked.current, summary?.lastReadSeq ?? 0)) return
     const timer = setTimeout(() => {
       marked.current = newestSeq
@@ -177,23 +243,33 @@ function ConversationView({ detail, at }: { detail: ChannelDetail; at?: number }
       })
     }, 300)
     return () => clearTimeout(timer)
-  }, [joined, attentive, atBottom, newestSeq, summary?.lastReadSeq, qc, workspace.id, channelId])
+  }, [
+    joined,
+    active,
+    attentive,
+    atBottom,
+    newestSeq,
+    summary?.lastReadSeq,
+    qc,
+    workspace.id,
+    channelId,
+  ])
 
   const editLast = useCallback(() => {
     const mine = win?.messages.findLast((m) => m.author.id === meId)
     if (mine) setEditingId(mine.id)
   }, [win, meId])
 
-  const label =
-    channel.kind === "direct" ? (channel.otherUser?.name ?? "Direct message") : `#${channel.name}`
+  const label = conversationLabel(detail)
 
-  const composer = useRef<ComposerHandle>(null)
+  const ownComposer = useRef<ComposerHandle>(null)
+  const composer = composerRef ?? ownComposer
   const drop = useFileDrop(joined, (files) => composer.current?.addFiles(files))
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" {...drop.handlers}>
-      {drop.over && <DropOverlay />}
-      <ConversationHeader detail={detail} />
+      {drop.over && <DropOverlay compact={compact} />}
+      {header}
       {win ? (
         <MessageList
           channelId={channelId}
@@ -215,9 +291,9 @@ function ConversationView({ detail, at }: { detail: ChannelDetail; at?: number }
           <FormError message={errorMessage(messages.error)} />
         </div>
       ) : (
-        <MessagesSkeleton />
+        <MessagesSkeleton rows={compact ? 2 : 3} />
       )}
-      <div className="shrink-0 px-3 pb-3 sm:px-4">
+      <div className={cn("shrink-0", compact ? "px-2 pb-2" : "px-3 pb-3 sm:px-4")}>
         <TypingIndicator channelId={channelId} names={names} />
         {joined ? (
           <Composer
@@ -227,17 +303,24 @@ function ConversationView({ detail, at }: { detail: ChannelDetail; at?: number }
             workspaceId={workspace.id}
             channelId={channelId}
             draftKey={channelId}
-            autoFocus={matchMedia("(pointer: fine)").matches}
+            autoFocus={autoFocus}
             onSubmit={(body, attachments) => send(channelId, body, attachments)}
             onTyping={() => sendTyping(channelId)}
             onEditLast={editLast}
           />
         ) : (
-          <JoinBar detail={detail} />
+          <JoinBar detail={detail} compact={compact} />
         )}
       </div>
     </div>
   )
+}
+
+/** "#general", or the other person's name for a direct message. */
+function conversationLabel({ channel }: Pick<ChannelDetail, "channel">): string {
+  return channel.kind === "direct"
+    ? (channel.otherUser?.name ?? "Direct message")
+    : `#${channel.name}`
 }
 
 const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files")
@@ -294,9 +377,14 @@ function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void) {
   return { over, handlers }
 }
 
-function DropOverlay() {
+function DropOverlay({ compact }: { compact: boolean }) {
   return (
-    <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-ring/60 bg-background/85 backdrop-blur-[2px] animate-in fade-in-0 duration-100">
+    <div
+      className={cn(
+        "pointer-events-none absolute z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-ring/60 bg-background/85 backdrop-blur-[2px] animate-in fade-in-0 duration-100",
+        compact ? "inset-1" : "inset-2",
+      )}
+    >
       <div className="flex flex-col items-center gap-2 text-center">
         <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">
           <Paperclip />
@@ -334,7 +422,7 @@ function TypingIndicator({
   )
 }
 
-function JoinBar({ detail }: { detail: ChannelDetail }) {
+function JoinBar({ detail, compact }: { detail: ChannelDetail; compact: boolean }) {
   const { workspace } = useChat()
   const qc = useQueryClient()
   const join = useMutation({
@@ -345,10 +433,22 @@ function JoinBar({ detail }: { detail: ChannelDetail }) {
     },
   })
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
+    <div
+      className={cn(
+        "flex flex-wrap items-center rounded-xl border border-border bg-muted/40",
+        compact ? "gap-2 px-3 py-2" : "gap-3 px-4 py-3",
+      )}
+    >
       <p className="min-w-0 flex-1 text-[13px] text-muted-foreground">
-        You are viewing <span className="font-medium text-foreground">#{detail.channel.name}</span>.
-        Join to post messages.
+        {compact ? (
+          "Join to post here."
+        ) : (
+          <>
+            You are viewing{" "}
+            <span className="font-medium text-foreground">#{detail.channel.name}</span>. Join to
+            post messages.
+          </>
+        )}
       </p>
       <FormError message={join.error ? errorMessage(join.error) : null} />
       <Button variant="primary" size="sm" pending={join.isPending} onClick={() => join.mutate()}>
@@ -391,10 +491,10 @@ function ConversationSkeleton() {
   )
 }
 
-function MessagesSkeleton() {
+export function MessagesSkeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div aria-hidden className="flex flex-1 flex-col justify-end gap-4 p-4">
-      {[0, 1, 2].map((i) => (
+      {[0, 1, 2].slice(0, rows).map((i) => (
         <div key={i} className="flex gap-2.5">
           <Skeleton className="size-8 rounded-full" />
           <div className="flex flex-1 flex-col gap-1.5">

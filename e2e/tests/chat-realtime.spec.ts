@@ -4,12 +4,14 @@ import {
   channelLink,
   chatNavLink,
   chatPair,
+  chatPopup,
   chatSidebar,
   composer,
   createChannelViaApi,
   expectChatConnected,
   message,
   messageLog,
+  popupLog,
   postMessageViaApi,
 } from "../support/chat"
 import { addMember, pageAs } from "../support/members"
@@ -85,13 +87,21 @@ test("a direct message elsewhere shows a toast and the Chat badge until it is op
   await expect(toast).toContainText("Got a minute for the budget?")
   await expect(chatNavLink(page)).toHaveAccessibleName(/1 unread/)
 
+  // Away from chat the toast opens a popup, which reads the conversation in place.
   await toast.getByRole("button", { name: /Grace Hopper/ }).click()
   await expect(toast).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/home$`))
+  const popup = chatPopup(page, "Chat with Grace Hopper")
+  await expect(
+    message(popupLog(popup, "Grace Hopper"), "Grace Hopper", "Got a minute"),
+  ).toBeVisible()
+  await expect(chatNavLink(page)).toHaveAccessibleName("Chat")
+
+  await popup.getByRole("button", { name: "Open in chat" }).click()
   await expect(page).toHaveURL(new RegExp(`/w/${slug}/chat/[^/?]+$`))
   await expect(
     message(messageLog(page, "Grace Hopper"), "Grace Hopper", "Got a minute"),
   ).toBeVisible()
-  await expect(chatNavLink(page)).toHaveAccessibleName("Chat")
   await expect(
     chatSidebar(page).getByRole("button", { name: "Grace Hopper", exact: true }),
   ).toHaveAttribute("aria-current", "page")

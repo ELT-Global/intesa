@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils"
 import { Button } from "./button"
 
 // Small stacked notifications at the bottom right, e.g. a new direct message, kept clear of a
-// conversation's composer and the error notice. Each one closes itself after a while; the
-// countdown waits while the pointer or focus is on it, and while the tab is hidden, so nothing
-// expires unseen.
+// conversation's composer, the chat popups and the error notice. Each one closes itself after a
+// while; the countdown waits while the pointer or focus is on it, and while the tab is hidden, so
+// nothing expires unseen.
 
 export type Toast = {
   id: string
@@ -56,7 +56,8 @@ export function Toaster() {
   return (
     <section
       aria-label="Notifications"
-      className="pointer-events-none fixed right-4 bottom-20 z-[55] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2"
+      // Above an open chat popup when there is one (see ChatDock).
+      className="pointer-events-none fixed right-4 bottom-[max(5rem,calc(var(--chat-dock-height,0rem)+0.75rem))] z-[55] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2 transition-[bottom] duration-300 ease-drawer"
     >
       {list.map((t) => (
         <ToastItem key={t.id} toast={t} />
