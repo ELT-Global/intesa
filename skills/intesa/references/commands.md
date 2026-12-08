@@ -397,7 +397,6 @@ intesa token list
 intesa token list --json --fields id,name,expiresAt
 intesa token create --name ci --scope read
 intesa token create --name laptop --expires 90d
-INTESA_TOKEN=$(intesa token create --name agent) intesa api /me
 intesa token revoke 3f2c0d1e-...
 intesa token revoke 3f2c0d1e-... --yes
 ```
@@ -414,7 +413,6 @@ intesa me --json --fields email,totpEnabled
 intesa me edit --name "Alan Turing"
 intesa me 2fa enable
 intesa me 2fa enable --json
-intesa me 2fa disable --code 123456
 ```
 
 ## Other commands

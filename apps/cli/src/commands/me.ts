@@ -88,11 +88,7 @@ const twoFa = defineCommand({
       }),
   }),
   output: "twoFactor",
-  examples: [
-    "intesa me 2fa enable",
-    "intesa me 2fa enable --json",
-    "intesa me 2fa disable --code 123456",
-  ],
+  examples: ["intesa me 2fa enable", "intesa me 2fa enable --json"],
   run: (ctx, { action }, flags): Promise<Record<string, unknown>> =>
     action === "enable" ? enableInWebApp(ctx) : disableTwoFactor(ctx, flags.code),
   // The settings link on its own line, for copying; after disable, the account.

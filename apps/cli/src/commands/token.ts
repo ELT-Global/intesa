@@ -63,7 +63,6 @@ const create = defineCommand({
   examples: [
     "intesa token create --name ci --scope read",
     "intesa token create --name laptop --expires 90d",
-    "INTESA_TOKEN=$(intesa token create --name agent) intesa api /me",
   ],
   async run(ctx, _args, flags) {
     const days = expiresInDays(flags.expires)
