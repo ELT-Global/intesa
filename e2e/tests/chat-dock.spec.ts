@@ -196,3 +196,51 @@ test("on the chat page, typing with nothing focused goes to the message box", as
   await expect(box).not.toBeFocused()
   expect(await composerText(box)).toBe("Hi there")
 })
+
+test("the button beside Chat in the sidebar opens a conversation in a popup without leaving the page", async ({
+  page,
+  browser,
+}) => {
+  const { slug, workspaceId, adaId, grace } = await chatPair(page, browser)
+  const channel = await createChannelViaApi(grace, workspaceId, {
+    name: "launch",
+    memberIds: [adaId],
+  })
+  const direct = await openDirectViaApi(grace, workspaceId, adaId)
+  await postMessageViaApi(grace, channel.id, "Staging is green.")
+  await postMessageViaApi(grace, direct.id, "Got a minute?")
+  await page.goto(`/w/${slug}/home`)
+
+  const opener = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Open a chat popup" })
+  await opener.click()
+  const menu = page.getByRole("menu")
+  // Unread first, the latest on top.
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    // The avatar's initials come first.
+    /^GHGrace Hopper\s*1/,
+    /^launch\s*1/,
+    "All conversations",
+  ])
+  await menu.getByRole("menuitem", { name: /^launch/ }).click()
+
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/home$`))
+  const popup = chatPopup(page, "#launch chat")
+  await expect(
+    message(popupLog(popup, "#launch"), "Grace Hopper", "Staging is green."),
+  ).toBeVisible()
+  await expect(popupComposer(popup, "#launch")).toBeFocused()
+
+  // On the chat page, where popups step aside, it opens the conversation there.
+  await page.goto(`/w/${slug}/chat`)
+  await opener.click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: /^Grace Hopper/ })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/chat/${direct.id}$`))
+  await expect(
+    message(messageLog(page, "Grace Hopper"), "Grace Hopper", "Got a minute?"),
+  ).toBeVisible()
+})

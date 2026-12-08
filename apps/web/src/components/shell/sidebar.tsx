@@ -15,6 +15,7 @@ import {
   Sun,
   Users,
 } from "lucide-react"
+import { ChatQuickOpen } from "@/components/chat/chat-quick-open"
 import { Avatar } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -199,20 +200,30 @@ export function SidebarContent({
       {header ?? <Wordmark />}
       <WorkspaceSwitcher workspace={workspace} workspaces={workspaces} onNavigate={onNavigate} />
       <nav aria-label="Primary" className="flex flex-col gap-0.5">
-        {items.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            params={params}
-            onClick={onNavigate}
-            className={navItem}
-            activeProps={{ className: cn("bg-sidebar-accent text-sidebar-accent-foreground") }}
-          >
-            <Icon aria-hidden />
-            {label}
-            {to === "/w/$slug/chat" && <ChatNavBadge workspaceId={workspace.id} />}
-          </Link>
-        ))}
+        {items.map(({ to, label, icon: Icon }) => {
+          const link = (
+            <Link
+              key={to}
+              to={to}
+              params={params}
+              onClick={onNavigate}
+              className={cn(navItem, to === "/w/$slug/chat" && "min-w-0 flex-1")}
+              activeProps={{ className: cn("bg-sidebar-accent text-sidebar-accent-foreground") }}
+            >
+              <Icon aria-hidden />
+              {label}
+              {to === "/w/$slug/chat" && <ChatNavBadge workspaceId={workspace.id} />}
+            </Link>
+          )
+          if (to !== "/w/$slug/chat") return link
+          // Chat also opens a conversation in a popup, without leaving the page.
+          return (
+            <div key={to} className="flex items-center gap-0.5">
+              {link}
+              <ChatQuickOpen onNavigate={onNavigate} />
+            </div>
+          )
+        })}
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ProjectsSection workspace={workspace} onNavigate={onNavigate} />
