@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { strToU8, zipSync } from "fflate"
-import { MAX_ARTIFACT_BYTES, MAX_IMAGE_BYTES } from "../src/artifacts/formats"
+import { MAX_ARTIFACT_BYTES, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from "../src/artifacts/formats"
 import { createTestApp, setupProject, signIn } from "./helpers"
 
 async function setup() {
@@ -321,5 +321,86 @@ describe("identical files", () => {
     await owner.request(`${url}/${a.id}`, { method: "DELETE" })
     expect(await count()).toBe(1)
     expect(await (await owner.request(`${url}/${b.id}`)).text()).toBe("# New")
+  })
+})
+
+const MP4 = Buffer.concat([
+  Buffer.from("00000018", "hex"),
+  Buffer.from("ftypisom"),
+  Buffer.alloc(56),
+])
+const WEBM = Buffer.concat([
+  Buffer.from("1a45dfa3", "hex"),
+  Buffer.from("9f4286810142f7810142f2810442f381084282", "hex"),
+  Buffer.from("webm"),
+  Buffer.alloc(40),
+])
+
+describe("videos", () => {
+  test("stores MP4 and WebM recordings, checks their signatures, and serves them cacheably", async () => {
+    const { owner, url, upload } = await setup()
+    const res = await upload("Recording.mp4", MP4, "video/mp4")
+    expect(res.status).toBe(201)
+    const { artifact } = await uploaded(res)
+    expect(artifact).toMatchObject({ mimeType: "video/mp4", size: MP4.length })
+    const download = await owner.request(`${url}/${artifact.id}`)
+    expect(Buffer.from(await download.arrayBuffer())).toEqual(MP4)
+    expect(download.headers.get("content-type")).toBe("video/mp4")
+    expect(download.headers.get("cache-control")).toBe("private, max-age=86400")
+    expect(download.headers.get("accept-ranges")).toBe("bytes")
+    expect((await upload("clip.webm", WEBM, "video/webm")).status).toBe(201)
+    for (const [name, bytes] of [
+      ["fake.mp4", PNG],
+      ["mkv.webm", Buffer.concat([Buffer.from("1a45dfa3", "hex"), Buffer.from("matroska")])],
+      ["webm.mp4", WEBM],
+      ["clip.mov", MP4],
+    ] as const) {
+      expect((await upload(name, bytes)).status, name).toBe(400)
+    }
+  })
+
+  test("serves the byte range a player asks for, so a video can be sought through", async () => {
+    const { owner, url, upload } = await setup()
+    const { artifact } = await uploaded(await upload("clip.mp4", MP4))
+    const range = (header: string) =>
+      owner.request(`${url}/${artifact.id}`, { headers: { Range: header } })
+    const part = await range("bytes=4-11")
+    expect(part.status).toBe(206)
+    expect(part.headers.get("content-range")).toBe(`bytes 4-11/${MP4.length}`)
+    expect(part.headers.get("content-length")).toBe("8")
+    expect(Buffer.from(await part.arrayBuffer()).toString()).toBe("ftypisom")
+    const open = await range("bytes=60-")
+    expect(open.headers.get("content-range")).toBe(`bytes 60-${MP4.length - 1}/${MP4.length}`)
+    expect((await open.arrayBuffer()).byteLength).toBe(MP4.length - 60)
+    const tail = await range("bytes=-4")
+    expect(tail.headers.get("content-range")).toBe(
+      `bytes ${MP4.length - 4}-${MP4.length - 1}/${MP4.length}`,
+    )
+    const past = await range(`bytes=${MP4.length}-`)
+    expect(past.status).toBe(416)
+    expect(past.headers.get("content-range")).toBe(`bytes */${MP4.length}`)
+    // Several ranges at once are not split up: the whole file comes back.
+    const many = await range("bytes=0-1,4-5")
+    expect(many.status).toBe(200)
+    expect((await many.arrayBuffer()).byteLength).toBe(MP4.length)
+  })
+
+  test("videos may be up to 25 MB", async () => {
+    const { upload } = await setup()
+    const pad = (bytes: number) => Buffer.concat([MP4, Buffer.alloc(bytes - MP4.length)])
+    expect((await upload("long.mp4", pad(MAX_VIDEO_BYTES))).status).toBe(201)
+    const tooBig = await upload("longer.mp4", pad(MAX_VIDEO_BYTES + 1))
+    expect(tooBig.status).toBe(400)
+    expect(((await tooBig.json()) as { message: string }).message).toContain("25 MB")
+  }, 30_000)
+
+  test("a video removed from the description is deleted like an image", async () => {
+    const { owner, taskId, url, upload } = await setup()
+    const { artifact } = await uploaded(await upload("clip.webm", WEBM))
+    const save = (body: string) => owner.call("PATCH", `/api/tasks/${taskId}`, { body })
+    await save(`![clip.webm](${url}/${artifact.id})`)
+    expect((await owner.call("GET", url)).body.artifacts).toHaveLength(1)
+    await save("No recording.")
+    expect((await owner.call("GET", url)).body.artifacts).toEqual([])
   })
 })

@@ -1,6 +1,6 @@
 import { Hono } from "hono"
 import { fileResponse, readFile, storeBlob, uploadLimit } from "../artifacts/files"
-import { isImage } from "../artifacts/formats"
+import { isMedia } from "../artifacts/formats"
 import { deleteDroppedBugImages } from "../artifacts/images"
 import { type AppEnv, requireUser } from "../auth/middleware"
 import { listBugsQuery, patchBugBody, regressionTaskBody } from "../bugs/schemas"
@@ -78,8 +78,11 @@ export function bugRoutes({ db }: Deps) {
       .post("/:bugId/images", uploadLimit, async (c) => {
         const bug = await requireBug(db, c.var.user.id, c.req.param("bugId"))
         const file = await readFile(c.req.raw)
-        if (!isImage(file.mimeType))
-          throw new ApiError("VALIDATION_ERROR", "Bugs take images only: PNG, JPEG, GIF or WebP.")
+        if (!isMedia(file.mimeType))
+          throw new ApiError(
+            "VALIDATION_ERROR",
+            "Bugs take images (PNG, JPEG, GIF or WebP) and videos (MP4 or WebM) only.",
+          )
         const image = await inTransaction(db, async (trx) =>
           trx
             .insertInto("bugImages")
@@ -107,7 +110,7 @@ export function bugRoutes({ db }: Deps) {
           .where("bugImages.id", "=", c.req.param("imageId"))
           .executeTakeFirst()
         if (!image) throw new ApiError("NOT_FOUND", "Image not found")
-        return fileResponse(image)
+        return fileResponse(image, c.req.header("range"))
       })
       // For images pasted and taken out again before the description saved, which the body
       // clean-up never sees.

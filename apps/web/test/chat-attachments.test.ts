@@ -86,6 +86,11 @@ describe("checking files before upload", () => {
       "huge.zip is larger than 10 MB.",
     )
     expect(fileProblem({ name: "empty.txt", size: 0 })).toBe("empty.txt is empty.")
+    // Videos may be larger.
+    expect(fileProblem({ name: "demo.mp4", size: 20 * 1024 * 1024 })).toBeNull()
+    expect(fileProblem({ name: "demo.webm", size: 26 * 1024 * 1024 })).toBe(
+      "demo.webm is larger than 25 MB.",
+    )
   })
 
   test("at most ten files to a message, counting those already attached", () => {

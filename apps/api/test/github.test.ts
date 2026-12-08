@@ -1298,6 +1298,10 @@ describe("images in linked pull requests", () => {
     '<img width="730" alt="Screenshot" src="https://github.com/user-attachments/assets/aae5">',
     '<img src="https://tracker.example.com/pixel.gif">',
     '<img src="https://github.com/acme/web/raw/main/logo.png">',
+    // Uploaded recordings, on the tag or on a <source>, and one from elsewhere.
+    '<details open><summary><span aria-label="Video description demo.mp4">demo.mp4</span></summary><video src="https://private-user-images.githubusercontent.com/1/demo.mp4?jwt=v&amp;w=1" data-canonical-src="https://github.com/user-attachments/assets/v1" controls="controls" muted="muted"></video></details>',
+    '<video controls><source src="https://github.com/user-attachments/assets/v2" type="video/webm"></video>',
+    '<video src="https://cdn.example.com/clip.mp4"></video>',
   ].join("\n")
 
   test("lists each linked PR's description images, asking GitHub for its rendering with the token", async () => {
@@ -1332,8 +1336,18 @@ describe("images in linked pull requests", () => {
       }),
       expect.objectContaining({ number: 3, src: "https://camo.githubusercontent.com/abc/def" }),
       expect.objectContaining({
+        kind: "image",
         src: "https://github.com/user-attachments/assets/aae5",
         alt: "Screenshot",
+      }),
+      expect.objectContaining({
+        kind: "video",
+        src: "https://private-user-images.githubusercontent.com/1/demo.mp4?jwt=v&w=1",
+        alt: null,
+      }),
+      expect.objectContaining({
+        kind: "video",
+        src: "https://github.com/user-attachments/assets/v2",
       }),
     ])
   })

@@ -9,10 +9,10 @@
 
 import { join } from "node:path"
 import {
-  CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENT_TYPES,
   CHAT_ATTACHMENTS_MAX,
   CHAT_PINS_MAX,
+  CHAT_SIZE_LIMITS,
   EXPERIENCE_DIMENSIONS,
   INTERVIEW_CRITERIA,
   INTERVIEW_RATING_LABELS,
@@ -76,7 +76,7 @@ On failure the exit code says what kind; \`error.code\` in the JSON is the exact
 const chatFiles = () =>
   `${Object.keys(CHAT_ATTACHMENT_TYPES)
     .map((ext) => `.${ext}`)
-    .join(", ")}, up to ${CHAT_ATTACHMENT_MAX_BYTES / (1024 * 1024)} MB each`
+    .join(", ")}, up to ${CHAT_SIZE_LIMITS}`
 
 function rubricTable(): string {
   const head = `| Score | Flag | ${INTERVIEW_RATINGS.map((r) => `${r} ${INTERVIEW_RATING_LABELS[r]}`).join(" | ")} |`
@@ -148,7 +148,7 @@ intesa task edit WEB-12 --remove-pr 482    # never changes the status; keywords 
 intesa task edit WEB-12 --released         # its merged PRs' code is in main; the webhook could not tell
 \`\`\`
 
-Attach a file (HTML, PDF, Markdown, Word or OpenDocument up to 5 MB each, or a PNG, JPEG, GIF or WebP image up to 10 MB; the whole upload is refused with exit 8 if one file is not acceptable) and fetch one back:
+Attach a file (HTML, PDF, Markdown, Word or OpenDocument up to 5 MB each, a PNG, JPEG, GIF or WebP image up to 10 MB, or an MP4 or WebM video up to 25 MB; the whole upload is refused with exit 8 if one file is not acceptable) and fetch one back:
 
 \`\`\`sh
 intesa artifact upload WEB-12 spec.pdf notes.md --json

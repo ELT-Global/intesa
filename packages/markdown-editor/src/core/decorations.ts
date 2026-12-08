@@ -10,7 +10,7 @@ import {
 
 import { AlertBadgeWidget } from "./blockquotes"
 import { decorateCodeBlock } from "./code-blocks/decorate"
-import { ImageWidget, parseImage } from "./images"
+import { ImageWidget, openMedia, parseImage } from "./images"
 import { linkMark, nodeHref } from "./links"
 import { BulletWidget, CheckboxWidget, formatOrderedMarker, OrderedMarkerWidget } from "./lists"
 import { cursorOnLine, cursorTouches } from "./shared/cursor"
@@ -27,6 +27,7 @@ export function buildDecorations(view: EditorView): DecorationSet {
   const { state } = view
   const ranges: Range<Decoration>[] = []
   const emphasisHideStack: boolean[] = []
+  const opens = state.facet(openMedia) !== null
 
   syntaxTree(state).iterate({
     enter(node) {
@@ -222,7 +223,9 @@ export function buildDecorations(view: EditorView): DecorationSet {
           ranges.push(Decoration.mark({ class: "cm-lp-link cm-lp-syntax" }).range(from, to))
         } else {
           ranges.push(
-            Decoration.replace({ widget: new ImageWidget(image.src, image.alt) }).range(from, to),
+            Decoration.replace({
+              widget: new ImageWidget(image.src, image.alt, opens),
+            }).range(from, to),
           )
         }
         return false

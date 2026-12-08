@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, it } from "bun:test"
 import { EditorSelection, EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
-import { createMarkdownEditorExtensions, insertImages, parseImage, screenshotName } from "../index"
+import {
+  createMarkdownEditorExtensions,
+  type EditorMedia,
+  insertImages,
+  mediaKind,
+  openMedia,
+  parseImage,
+  screenshotName,
+} from "../index"
 
 function view(doc: string) {
   const parent = document.createElement("div")
@@ -91,6 +99,57 @@ describe("images", () => {
     await upload.promise.catch(() => {})
     await Promise.resolve()
     expect(v.state.doc.toString()).toBe("")
+  })
+
+  it("renders an image whose name is a video file as a video", () => {
+    const { parent, view: v } = view(
+      "![demo.webm](/api/tasks/t/artifacts/v)\n![Shot](/img/1)\nplain",
+    )
+    v.dispatch({ selection: EditorSelection.cursor(v.state.doc.length) })
+    const video = parent.querySelector<HTMLVideoElement>(".cm-lp-video video")
+    expect(video?.getAttribute("src")).toBe("/api/tasks/t/artifacts/v#t=0.1")
+    // With nowhere to open it, it plays in place.
+    expect(video?.controls).toBe(true)
+    expect(parent.querySelectorAll("img.cm-lp-image")).toHaveLength(1)
+    expect(mediaKind("/a/b.mp4?sig=1", "recording")).toBe("video")
+    expect(mediaKind("/a/b", "shot.png")).toBe("image")
+  })
+
+  it("opens a clicked picture or video, with the document's others, instead of revealing it", () => {
+    const opened: [EditorMedia[], number][] = []
+    const parent = document.createElement("div")
+    document.body.appendChild(parent)
+    const v = new EditorView({
+      state: EditorState.create({
+        doc: "![Shot](/img/1)\n\n![demo.mp4](/img/2)\nplain",
+        extensions: [
+          createMarkdownEditorExtensions(),
+          openMedia.of((media, index) => opened.push([media, index])),
+        ],
+      }),
+      parent,
+    })
+    v.dispatch({ selection: EditorSelection.cursor(v.state.doc.length) })
+    const video = parent.querySelector<HTMLElement>(".cm-lp-video")
+    expect(video?.querySelector("video")?.controls).toBe(false)
+    expect(video?.querySelector(".cm-lp-video-play")).not.toBeNull()
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+    video?.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+    video?.click()
+    expect(opened).toEqual([
+      [
+        [
+          { kind: "image", src: "/img/1", alt: "Shot" },
+          { kind: "video", src: "/img/2", alt: "demo.mp4" },
+        ],
+        1,
+      ],
+    ])
+    parent.querySelector<HTMLElement>("img.cm-lp-image")?.click()
+    expect(opened[1]?.[1]).toBe(0)
+    // The caret stayed where it was, so the Markdown is still hidden.
+    expect(v.state.selection.main.head).toBe(v.state.doc.length)
   })
 
   it("names clipboard images after the moment they were pasted", () => {

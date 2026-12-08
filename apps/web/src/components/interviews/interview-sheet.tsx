@@ -1,4 +1,3 @@
-import { MarkdownEditor } from "@intesa/markdown-editor"
 import { useQuery } from "@tanstack/react-query"
 import {
   ChevronDown,
@@ -11,6 +10,7 @@ import {
   X,
 } from "lucide-react"
 import { type FormEvent, useId, useRef, useState } from "react"
+import { MarkdownEditor } from "@/components/markdown-editor"
 import { ConfirmDialog } from "@/components/members/confirm-dialog"
 import { notify } from "@/components/mutation-error-notice"
 import { ErrorState, errorMessage } from "@/components/page"

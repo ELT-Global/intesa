@@ -24,6 +24,10 @@ export const normalizeChannelName = (name: string) =>
 export const CHAT_PINS_MAX = 50
 
 export const CHAT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+// Videos may be larger: a short screen recording is easily past 10 MB.
+export const CHAT_VIDEO_MAX_BYTES = 25 * 1024 * 1024
+// The limits, for help and hints.
+export const CHAT_SIZE_LIMITS = `${CHAT_ATTACHMENT_MAX_BYTES / (1024 * 1024)} MB each, videos ${CHAT_VIDEO_MAX_BYTES / (1024 * 1024)} MB`
 // Attachments one message carries at most.
 export const CHAT_ATTACHMENTS_MAX = 10
 
@@ -36,6 +40,8 @@ export const CHAT_ATTACHMENT_TYPES: Readonly<Record<string, string>> = {
   jpeg: "image/jpeg",
   gif: "image/gif",
   webp: "image/webp",
+  mp4: "video/mp4",
+  webm: "video/webm",
   pdf: "application/pdf",
   txt: "text/plain",
   log: "text/plain",
@@ -66,8 +72,15 @@ export const chatAttachmentType = (name: string): string | undefined => {
   return Object.hasOwn(CHAT_ATTACHMENT_TYPES, ext) ? CHAT_ATTACHMENT_TYPES[ext] : undefined
 }
 
-// Images are shown in the message; other files are listed for download.
+// Images and videos are shown in the message; other files are listed for download.
 export const isImageAttachment = (a: { mimeType: string }) => a.mimeType.startsWith("image/")
+export const isVideoAttachment = (a: { mimeType: string }) => a.mimeType.startsWith("video/")
+export const isMediaAttachment = (a: { mimeType: string }) =>
+  isImageAttachment(a) || isVideoAttachment(a)
+
+// The largest an attachment of `mimeType` may be.
+export const chatAttachmentMaxBytes = (mimeType: string) =>
+  isVideoAttachment({ mimeType }) ? CHAT_VIDEO_MAX_BYTES : CHAT_ATTACHMENT_MAX_BYTES
 
 // A mention is written <@userId> in a message body; clients show the person's name.
 export const MENTION_PATTERN = /<@([0-9a-f-]{36})>/g

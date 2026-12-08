@@ -1,8 +1,8 @@
-import { artifactFileError, artifactFormat, DOCUMENT_ACCEPT, isImage } from "@intesa/api/artifacts"
-import { MarkdownEditor } from "@intesa/markdown-editor"
+import { artifactFileError, artifactFormat, DOCUMENT_ACCEPT, isMedia } from "@intesa/api/artifacts"
 import { useQuery } from "@tanstack/react-query"
 import { FileText, Trash2, Upload } from "lucide-react"
 import { useRef, useState } from "react"
+import { MarkdownEditor } from "@/components/markdown-editor"
 import { ConfirmDialog } from "@/components/members/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
@@ -26,8 +26,8 @@ export function TaskArtifacts({ taskId }: { taskId: string }) {
   const [deleting, setDeleting] = useState<Artifact | null>(null)
   const [confirming, setConfirming] = useState(false)
   const remove = useDeleteArtifact(taskId)
-  // Images belong to the description they were pasted into.
-  const documents = query.data?.filter((artifact) => !isImage(artifact.mimeType))
+  // Images and videos belong to the description they were pasted into.
+  const documents = query.data?.filter((artifact) => !isMedia(artifact.mimeType))
 
   async function add(files: File[]) {
     if (upload.isPending || !files.length) return
@@ -36,8 +36,8 @@ export function TaskArtifacts({ taskId }: { taskId: string }) {
     for (const file of files) {
       const format = artifactFormat(file.name)
       const invalid =
-        format && isImage(format.mime)
-          ? "Paste or drop images into the description instead."
+        format && isMedia(format.mime)
+          ? "Paste or drop images and videos into the description instead."
           : artifactFileError(file)
       if (invalid) {
         setError(`${file.name}: ${invalid}`)

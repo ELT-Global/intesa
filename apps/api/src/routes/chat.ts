@@ -406,7 +406,11 @@ export function chatRoutes({ db, config, chat }: Deps) {
         )
         const file = await attachmentContent(db, attachment.id)
         if (!file) throw new ApiError("NOT_FOUND", "File not found")
-        return attachmentResponse(file, c.req.valid("query").download === "1")
+        return attachmentResponse(
+          file,
+          c.req.valid("query").download === "1",
+          c.req.header("range"),
+        )
       })
       // The uploader removes a pending file; a sent one is removed by the message's author or a
       // workspace owner. A message left with neither text nor files is deleted.

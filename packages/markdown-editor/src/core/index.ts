@@ -51,9 +51,15 @@ export {
 } from "./code-blocks"
 export { formattingKeymap, insertLink, wrapSelection } from "./formatting"
 export {
+  documentMedia,
+  type EditorMedia,
   ImageWidget,
   imageUploads,
   insertImages,
+  type MediaKind,
+  mediaKind,
+  type OpenMedia,
+  openMedia,
   parseImage,
   screenshotName,
   type UploadImage,

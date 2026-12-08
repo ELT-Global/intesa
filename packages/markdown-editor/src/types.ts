@@ -1,3 +1,5 @@
+import type { OpenMedia } from "./core/images"
+
 export interface MarkdownEditorProps {
   value: string
   /** Not needed when `readOnly`. */
@@ -18,10 +20,15 @@ export interface MarkdownEditorProps {
   onFocus?: () => void
   onBlur?: () => void
   /**
-   * Uploads a pasted or dropped image and resolves to its URL; the editor inserts it as
-   * `![name](url)`. Without it, images are not accepted.
+   * Uploads a pasted or dropped image or video and resolves to its URL; the editor inserts it
+   * as `![name](url)`. Without it, neither is accepted.
    */
   uploadImage?: (file: File) => Promise<string>
+  /**
+   * Opens a clicked picture or video, given every one the document shows and which was
+   * clicked. Without it, a click places the caret on the Markdown and videos play in place.
+   */
+  onOpenMedia?: OpenMedia
 }
 
 /** The caret the editor takes over from the textarea it replaces; absent when that was unfocused. */

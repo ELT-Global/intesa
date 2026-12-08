@@ -1,17 +1,23 @@
 import { unzipSync } from "fflate"
 import { bodyLimit } from "hono/body-limit"
-import { sniffImage } from "../artifacts/files"
+import { isMediaOf } from "../artifacts/files"
 import { ApiError } from "../lib/errors"
-import { CHAT_ATTACHMENT_MAX_BYTES, chatAttachmentType, isImageAttachment } from "./schemas"
+import { bytesResponse } from "../lib/range"
+import {
+  CHAT_VIDEO_MAX_BYTES,
+  chatAttachmentMaxBytes,
+  chatAttachmentType,
+  isMediaAttachment,
+} from "./schemas"
 
 // Files attached to chat messages: reading and checking an upload, and serving it back. The
 // formats are chat's own (see CHAT_ATTACHMENT_TYPES); artifacts keep theirs.
 
 export const chatUploadLimit = bodyLimit({
   // Leave room for the multipart headers; the file's own size is checked separately.
-  maxSize: CHAT_ATTACHMENT_MAX_BYTES + 64 * 1024,
+  maxSize: CHAT_VIDEO_MAX_BYTES + 64 * 1024,
   onError: () => {
-    throw new ApiError("VALIDATION_ERROR", "Files must be 10 MB or smaller.")
+    throw new ApiError("VALIDATION_ERROR", "Files must be 25 MB or smaller.")
   },
 })
 
@@ -34,7 +40,7 @@ const containers: Record<string, (names: Set<string>, mimetype: string | undefin
 
 // Whether the bytes are what the extension's type promises, so a renamed binary is refused.
 function matches(mimeType: string, content: Buffer) {
-  if (isImageAttachment({ mimeType })) return sniffImage(content) === mimeType
+  if (isMediaAttachment({ mimeType })) return isMediaOf(mimeType, content)
   if (mimeType === "application/pdf") return content.subarray(0, 5).toString() === "%PDF-"
   const container = containers[mimeType]
   if (container) {
@@ -82,10 +88,14 @@ export async function readChatFile(req: Request) {
   if (!mimeType)
     throw new ApiError(
       "VALIDATION_ERROR",
-      "Attach images (PNG, JPEG, GIF, WebP), PDFs, text, Office or OpenDocument files, or zips.",
+      "Attach images (PNG, JPEG, GIF, WebP), videos (MP4, WebM), PDFs, text, Office or OpenDocument files, or zips.",
     )
-  if (file.size > CHAT_ATTACHMENT_MAX_BYTES)
-    throw new ApiError("VALIDATION_ERROR", "Files must be 10 MB or smaller.")
+  const max = chatAttachmentMaxBytes(mimeType)
+  if (file.size > max)
+    throw new ApiError(
+      "VALIDATION_ERROR",
+      `${mimeType.startsWith("video/") ? "Videos" : "Files"} must be ${max / (1024 * 1024)} MB or smaller.`,
+    )
   const content = Buffer.from(await file.arrayBuffer())
   if (!matches(mimeType, content))
     throw new ApiError("VALIDATION_ERROR", "The file content does not match its format.")
@@ -96,27 +106,29 @@ export type ChatFile = Awaited<ReturnType<typeof readChatFile>>
 
 const TEXT_TYPES = ["application/json", "application/yaml"]
 
-// Serves an attachment. Images and PDFs open in the browser unless `download`; everything else
-// is always a download, so no uploaded text is ever rendered as a page of this site.
+// Serves an attachment. Images, videos and PDFs open in the browser unless `download`;
+// everything else is always a download, so no uploaded text is ever rendered as a page of this
+// site. `range` is the request's Range header, so a video can be sought through.
 export function attachmentResponse(
   file: { name: string; mimeType: string; size: number; content: Uint8Array },
   download: boolean,
+  range?: string | null,
 ) {
-  const inline = !download && (isImageAttachment(file) || file.mimeType === "application/pdf")
+  const viewable = isMediaAttachment(file) || file.mimeType === "application/pdf"
+  const inline = !download && viewable
   const text = file.mimeType.startsWith("text/") || TEXT_TYPES.includes(file.mimeType)
-  return new Response(new Uint8Array(file.content), {
-    headers: {
+  return bytesResponse(
+    file.content,
+    {
       "Content-Type": text ? `${file.mimeType}; charset=utf-8` : file.mimeType,
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-      "Content-Length": String(file.size),
       // An attachment's bytes never change under its id.
       "Cache-Control": "private, max-age=86400",
       "X-Content-Type-Options": "nosniff",
-      // In case a browser renders a download anyway. Not on images and PDFs: a raster image
-      // runs nothing, and sandboxing a PDF would disable the browser's viewer.
-      ...(isImageAttachment(file) || file.mimeType === "application/pdf"
-        ? {}
-        : { "Content-Security-Policy": "sandbox; default-src 'none'" }),
+      // In case a browser renders a download anyway. Not on images, videos and PDFs: a raster
+      // image or a video runs nothing, and sandboxing a PDF would disable the browser's viewer.
+      ...(viewable ? {} : { "Content-Security-Policy": "sandbox; default-src 'none'" }),
     },
-  })
+    range,
+  )
 }

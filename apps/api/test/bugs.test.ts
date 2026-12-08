@@ -287,7 +287,7 @@ describe("unlinking", () => {
 })
 
 describe("bug images", () => {
-  test("uploads images only, serves them like image artifacts, and drops them with the body", async () => {
+  test("uploads images and videos only, serves them like image artifacts, and drops them with the body", async () => {
     const { t, owner, bugTag, createTask, bugs, upload } = await setup()
     await createTask({ title: "Glitch", tagIds: [bugTag] })
     const [bug] = await bugs()
@@ -310,6 +310,15 @@ describe("bug images", () => {
 
     expect((await upload(images, "notes.md", "# Notes")).status).toBe(400)
     expect((await upload(images, "fake.png", "not a png")).status).toBe(400)
+
+    // Screen recordings go in a bug's description too, and can be sought through.
+    const mp4 = Buffer.concat([Buffer.from("00000018", "hex"), Buffer.from("ftypisom")])
+    const { image: video } = await json(await upload(images, "repro.mp4", mp4, "video/mp4"))
+    expect(video.mimeType).toBe("video/mp4")
+    const part = await owner.request(`${images}/${video.id}`, { headers: { Range: "bytes=4-" } })
+    expect(part.status).toBe(206)
+    expect(Buffer.from(await part.arrayBuffer()).toString()).toBe("ftypisom")
+    await owner.request(`${images}/${video.id}`, { method: "DELETE" })
 
     const link = `![glitch](${images}/${image.id})`
     await owner.call("PATCH", `/api/bugs/${bug.id}`, { body: `See ${link}` })

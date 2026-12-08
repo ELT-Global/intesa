@@ -1,17 +1,19 @@
-import { isImageAttachment } from "@intesa/api/schemas"
+import { isMediaAttachment, isVideoAttachment } from "@intesa/api/schemas"
 import {
   Download,
+  Expand,
   FileArchive,
   FileBraces,
   File as FileIcon,
   FileImage,
   FileSpreadsheet,
   FileText,
+  FileVideo,
   Presentation,
   X,
 } from "lucide-react"
-import { useState } from "react"
-import { Lightbox } from "@/components/ui/lightbox"
+import { useRef, useState } from "react"
+import { Lightbox, VideoThumbnail } from "@/components/ui/lightbox"
 import type { ChatAttachment } from "@/lib/chat/api"
 import { downloadUrl, fileSize } from "@/lib/chat/attachments"
 import { cn } from "@/lib/utils"
@@ -20,24 +22,27 @@ import { cn } from "@/lib/utils"
 export function FileTypeIcon({ mimeType, className }: { mimeType: string; className?: string }) {
   const Icon = mimeType.startsWith("image/")
     ? FileImage
-    : /csv|tab-separated|spreadsheet/.test(mimeType)
-      ? FileSpreadsheet
-      : /presentation/.test(mimeType)
-        ? Presentation
-        : mimeType === "application/zip"
-          ? FileArchive
-          : /json|yaml/.test(mimeType)
-            ? FileBraces
-            : /pdf|text|document/.test(mimeType)
-              ? FileText
-              : FileIcon
+    : mimeType.startsWith("video/")
+      ? FileVideo
+      : /csv|tab-separated|spreadsheet/.test(mimeType)
+        ? FileSpreadsheet
+        : /presentation/.test(mimeType)
+          ? Presentation
+          : mimeType === "application/zip"
+            ? FileArchive
+            : /json|yaml/.test(mimeType)
+              ? FileBraces
+              : /pdf|text|document/.test(mimeType)
+                ? FileText
+                : FileIcon
   return <Icon aria-hidden className={className} />
 }
 
 /**
- * A message's files, under its text and before link previews: pictures as thumbnails that open
- * in a lightbox, other files as cards with a download link. `onRemove` (the author, or a
- * workspace owner) adds a remove button to each.
+ * A message's files, under its text and before link previews: pictures and videos as
+ * thumbnails that open in the spotlight (a lone video plays where it is, and opens from its
+ * corner), other files as cards with a download link. `onRemove` (the author, or a workspace
+ * owner) adds a remove button to each.
  */
 export function MessageAttachments({
   attachments,
@@ -48,35 +53,43 @@ export function MessageAttachments({
 }) {
   const [open, setOpen] = useState<number | null>(null)
   if (attachments.length === 0) return null
-  const images = attachments.filter(isImageAttachment)
-  const files = attachments.filter((a) => !isImageAttachment(a))
+  const images = attachments.filter(isMediaAttachment)
+  const files = attachments.filter((a) => !isMediaAttachment(a))
   const single = images.length === 1
 
   return (
     <div className="mt-1 flex flex-col gap-1.5">
       {images.length > 0 && (
-        <ul className="flex max-w-[29rem] flex-wrap gap-1.5" aria-label="Images">
+        <ul className="flex max-w-[29rem] flex-wrap gap-1.5" aria-label="Images and videos">
           {images.map((image, i) => (
             <li key={image.id} className="group/file relative max-w-full">
-              <button
-                type="button"
-                onClick={() => setOpen(i)}
-                aria-label={`View ${image.name}`}
-                title={image.name}
-                className={cn(
-                  // A fixed box, so nothing below moves when the picture arrives.
-                  "block max-w-full cursor-zoom-in overflow-hidden rounded-lg border border-border/70 bg-muted/40 outline-none transition-colors hover:border-ring/50 focus-visible:ring-2 focus-visible:ring-ring",
-                  single ? "h-60 w-80" : "size-28",
-                )}
-              >
-                <img
-                  src={image.url}
-                  alt={image.name}
-                  loading="lazy"
-                  decoding="async"
-                  className={cn("size-full", single ? "object-contain" : "object-cover")}
-                />
-              </button>
+              {single && isVideoAttachment(image) ? (
+                <InlineVideo video={image} onExpand={() => setOpen(i)} />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setOpen(i)}
+                  aria-label={`${isVideoAttachment(image) ? "Play" : "View"} ${image.name}`}
+                  title={image.name}
+                  className={cn(
+                    // A fixed box, so nothing below moves when the picture arrives.
+                    "group/thumb block max-w-full cursor-zoom-in overflow-hidden rounded-lg border border-border/70 bg-muted/40 outline-none transition-colors hover:border-ring/50 focus-visible:ring-2 focus-visible:ring-ring",
+                    single ? "h-60 w-80" : "size-28",
+                  )}
+                >
+                  {isVideoAttachment(image) ? (
+                    <VideoThumbnail src={image.url} />
+                  ) : (
+                    <img
+                      src={image.url}
+                      alt={image.name}
+                      loading="lazy"
+                      decoding="async"
+                      className={cn("size-full", single ? "object-contain" : "object-cover")}
+                    />
+                  )}
+                </button>
+              )}
               {onRemove && <RemoveFile attachment={image} onRemove={onRemove} overlay />}
             </li>
           ))}
@@ -93,7 +106,11 @@ export function MessageAttachments({
       )}
       {images.length > 0 && (
         <Lightbox
-          images={images.map((a) => ({ src: a.url, alt: a.name }))}
+          images={images.map((a) => ({
+            src: a.url,
+            alt: a.name,
+            kind: isVideoAttachment(a) ? "video" : "image",
+          }))}
           index={open !== null && open < images.length ? open : null}
           onIndexChange={setOpen}
           caption={(i) => {
@@ -115,6 +132,39 @@ export function MessageAttachments({
           }}
         />
       )}
+    </div>
+  )
+}
+
+/** A message's one video, played where it is; the corner button opens it in the spotlight. */
+function InlineVideo({ video, onExpand }: { video: ChatAttachment; onExpand: () => void }) {
+  const player = useRef<HTMLVideoElement>(null)
+  return (
+    <div className="relative h-60 w-80 max-w-full overflow-hidden rounded-lg border border-border/70 bg-black">
+      {/* biome-ignore lint/a11y/useMediaCaption: recordings uploaded by people carry no captions */}
+      <video
+        ref={player}
+        src={video.url}
+        aria-label={video.name}
+        title={video.name}
+        controls
+        preload="metadata"
+        playsInline
+        className="size-full object-contain"
+      />
+      <button
+        type="button"
+        aria-label={`Open ${video.name} larger`}
+        title="Open larger"
+        onClick={() => {
+          // One player at a time: the spotlight's starts from the beginning.
+          player.current?.pause()
+          onExpand()
+        }}
+        className="absolute top-1 left-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-md bg-black/55 text-white opacity-0 outline-none transition-opacity group-hover/file:opacity-100 hover:bg-black/75 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100 [&_svg]:size-3.5"
+      >
+        <Expand aria-hidden />
+      </button>
     </div>
   )
 }

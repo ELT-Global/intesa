@@ -3,16 +3,17 @@ import { unzipSync } from "fflate"
 import { bodyLimit } from "hono/body-limit"
 import type { Db } from "../db"
 import { ApiError } from "../lib/errors"
-import { artifactFileError, artifactFormat, isImage, MAX_IMAGE_BYTES } from "./formats"
+import { bytesResponse } from "../lib/range"
+import { artifactFileError, artifactFormat, isMedia, MAX_VIDEO_BYTES } from "./formats"
 
 // Uploads of artifacts and bug images: reading and checking a file, storing its bytes, and
 // serving them back.
 
 export const uploadLimit = bodyLimit({
   // Leave room for multipart headers, while checking each format's own limit separately.
-  maxSize: MAX_IMAGE_BYTES + 64 * 1024,
+  maxSize: MAX_VIDEO_BYTES + 64 * 1024,
   onError: () => {
-    throw new ApiError("VALIDATION_ERROR", "Files must be 10 MB or smaller.")
+    throw new ApiError("VALIDATION_ERROR", "Files must be 25 MB or smaller.")
   },
 })
 
@@ -28,6 +29,19 @@ const imageSignatures: Record<string, (content: Buffer) => boolean> = {
 /** The raster image type the bytes start like (PNG, JPEG, GIF or WebP), if any. */
 export const sniffImage = (content: Buffer) =>
   Object.keys(imageSignatures).find((mime) => imageSignatures[mime]?.(content))
+
+const videoSignatures: Record<string, (content: Buffer) => boolean> = {
+  // An ISO media file opens with its `ftyp` box.
+  "video/mp4": (c) => c.subarray(4, 8).toString("latin1") === "ftyp",
+  // An EBML header whose document type, a few bytes in, is WebM rather than Matroska.
+  "video/webm": (c) =>
+    c.subarray(0, 4).equals(Buffer.from("1a45dfa3", "hex")) &&
+    c.subarray(4, 64).includes(Buffer.from("webm", "latin1")),
+}
+
+/** Whether the bytes are a picture or recording of `mimeType`. */
+export const isMediaOf = (mimeType: string, content: Buffer) =>
+  (imageSignatures[mimeType] ?? videoSignatures[mimeType])?.(content) ?? false
 
 /** Narrows the formats a route takes, refusing others with `message`. */
 export type FormatFilter = { accepts: (mimeType: string) => boolean; message: string }
@@ -53,7 +67,7 @@ export async function readFile(req: Request, only?: FormatFilter) {
   const content = Buffer.from(await file.arrayBuffer())
   // Reject renamed binaries and corrupt binary headers; never trust a supplied MIME alone.
   let valid = true
-  if (isImage(mimeType)) valid = imageSignatures[mimeType]?.(content) ?? false
+  if (isMedia(mimeType)) valid = isMediaOf(mimeType, content)
   else if (mimeType === "application/pdf") valid = content.subarray(0, 5).toString() === "%PDF-"
   else if (mimeType === "application/msword")
     valid =
@@ -102,17 +116,18 @@ export async function storeBlob(trx: Db, { size, content }: ArtifactFile) {
 
 type StoredFile = { name: string; mimeType: string; size: number; content: Uint8Array }
 
-// Serves stored bytes inline, with headers that keep active content from running.
-export function fileResponse(file: StoredFile) {
-  return new Response(new Uint8Array(file.content), {
-    headers: {
+// Serves stored bytes inline, with headers that keep active content from running. `range` is
+// the request's Range header, so a video can be sought through.
+export function fileResponse(file: StoredFile, range?: string | null) {
+  return bytesResponse(
+    file.content,
+    {
       "Content-Type": file.mimeType.startsWith("text/")
         ? `${file.mimeType}; charset=utf-8`
         : file.mimeType,
       "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-      "Content-Length": String(file.size),
-      // Only Markdown is ever replaced, so an image's bytes never change under its id.
-      "Cache-Control": isImage(file.mimeType) ? "private, max-age=86400" : "private, no-store",
+      // Only Markdown is ever replaced, so a picture's or a video's bytes never change under its id.
+      "Cache-Control": isMedia(file.mimeType) ? "private, max-age=86400" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
       // HTML needs isolation; sandboxing PDFs would disable browser PDF viewers/downloads.
       ...(file.mimeType === "text/html"
@@ -122,5 +137,6 @@ export function fileResponse(file: StoredFile) {
           }
         : {}),
     },
-  })
+    range,
+  )
 }

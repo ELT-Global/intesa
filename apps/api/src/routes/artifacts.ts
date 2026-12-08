@@ -55,7 +55,7 @@ export function artifactRoutes({ db }: Pick<Deps, "db">) {
         .where("artifacts.id", "=", c.req.param("artifactId"))
         .executeTakeFirst()
       if (!artifact) throw new ApiError("NOT_FOUND", "Artifact not found")
-      return fileResponse(artifact)
+      return fileResponse(artifact, c.req.header("range"))
     })
     .put("/:taskId/artifacts/:artifactId", async (c) => {
       await requireTask(db, c.var.user.id, c.req.param("taskId"))

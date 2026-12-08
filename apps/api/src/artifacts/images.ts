@@ -20,9 +20,9 @@ const dropped = (path: string, body: string | null, nextBody: string | null) => 
 }
 
 /**
- * Deletes the images that the task's current description shows and `nextBody` no longer does,
- * so a screenshot removed from a description does not stay stored. Only images go: a document
- * linked from the description is still listed under Artifacts.
+ * Deletes the images and videos that the task's current description shows and `nextBody` no
+ * longer does, so a screenshot removed from a description does not stay stored. Only those go:
+ * a document linked from the description is still listed under Artifacts.
  */
 export async function deleteDroppedImages(trx: Db, taskId: string, nextBody: string | null) {
   const { body } = await trx
@@ -36,7 +36,7 @@ export async function deleteDroppedImages(trx: Db, taskId: string, nextBody: str
     .deleteFrom("artifacts")
     .where("taskId", "=", taskId)
     .where("id", "in", ids)
-    .where("mimeType", "like", "image/%")
+    .where((eb) => eb.or([eb("mimeType", "like", "image/%"), eb("mimeType", "like", "video/%")]))
     .execute()
 }
 

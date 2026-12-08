@@ -5,6 +5,7 @@ import {
   CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENTS_MAX,
   CHAT_PENDING_ATTACHMENTS_MAX,
+  CHAT_VIDEO_MAX_BYTES,
 } from "../src/chat/schemas"
 import { sweepPendingAttachments } from "../src/chat/service"
 import {
@@ -27,6 +28,12 @@ const zip = (files: Record<string, string>) =>
 const DOCX = zip({ "[Content_Types].xml": "<Types/>", "word/document.xml": "<w:document/>" })
 const XLSX = zip({ "[Content_Types].xml": "<Types/>", "xl/workbook.xml": "<workbook/>" })
 const PPTX = zip({ "[Content_Types].xml": "<Types/>", "ppt/presentation.xml": "<p/>" })
+const MP4 = Buffer.concat([
+  Buffer.from("00000018", "hex"),
+  Buffer.from("ftypmp42"),
+  Buffer.alloc(48),
+])
+const WEBM = Buffer.concat([Buffer.from("1a45dfa3", "hex"), Buffer.from("4282847765626d", "hex")])
 const odf = (mimetype: string) => zip({ mimetype, "content.xml": "<office:document-content/>" })
 
 type Attachment = { id: string; name: string; mimeType: string; size: number; url: string }
@@ -94,13 +101,15 @@ const hasBlob = async (t: TestApp, content: Buffer) =>
   )
 
 describe("chat attachments", () => {
-  test("takes images, PDFs, text, office documents and zips, typed by extension", async () => {
+  test("takes images, videos, PDFs, text, office documents and zips, typed by extension", async () => {
     const { ana, channel } = await setup()
     const cases: [string, string | Buffer, string][] = [
       ["shot.png", PNG, "image/png"],
       ["photo.JPG", Buffer.concat([Buffer.from("ffd8ffe0", "hex"), Buffer.alloc(8)]), "image/jpeg"],
       ["anim.gif", Buffer.from("GIF89a\u0001\u0000"), "image/gif"],
       ["pic.webp", Buffer.from("RIFF\u0000\u0000\u0000\u0000WEBPVP8 "), "image/webp"],
+      ["demo.mp4", MP4, "video/mp4"],
+      ["demo.webm", WEBM, "video/webm"],
       ["spec.pdf", PDF, "application/pdf"],
       ["notes.txt", "plain words", "text/plain"],
       ["server.log", "line 1\nline 2", "text/plain"],
@@ -178,6 +187,8 @@ describe("chat attachments", () => {
       ["latin1.csv", Buffer.from([0x63, 0x61, 0x66, 0xe9])],
       [`${"a".repeat(252)}.txt`, "long"],
       ["big.txt", Buffer.alloc(CHAT_ATTACHMENT_MAX_BYTES + 1, 0x61)],
+      ["fake.mp4", PNG],
+      ["mp4.webm", MP4],
     ]
     for (const [name, content] of refused) {
       const res = await upload(ana, channel.id, name, content)
@@ -195,6 +206,24 @@ describe("chat attachments", () => {
     })
     expect(many.status).toBe(400)
   })
+
+  test("videos play inline, may be up to 25 MB, and are served in the ranges a player asks for", async () => {
+    const { ana, channel } = await setup()
+    const video = await uploaded(ana, channel.id, "demo.mp4", MP4)
+    const whole = await ana.request(video.url)
+    expect(whole.headers.get("content-disposition")).toStartWith("inline;")
+    expect(whole.headers.get("content-security-policy")).toBeNull()
+    expect(whole.headers.get("accept-ranges")).toBe("bytes")
+    const part = await ana.request(video.url, { headers: { Range: "bytes=4-11" } })
+    expect(part.status).toBe(206)
+    expect(part.headers.get("content-range")).toBe(`bytes 4-11/${MP4.length}`)
+    expect(Buffer.from(await part.arrayBuffer()).toString()).toBe("ftypmp42")
+    const pad = (bytes: number) => Buffer.concat([MP4, Buffer.alloc(bytes - MP4.length)])
+    expect((await upload(ana, channel.id, "long.mp4", pad(CHAT_VIDEO_MAX_BYTES))).status).toBe(201)
+    const tooBig = await upload(ana, channel.id, "longer.mp4", pad(CHAT_VIDEO_MAX_BYTES + 1))
+    expect(tooBig.status).toBe(400)
+    expect(((await tooBig.json()) as { message: string }).message).toContain("25 MB")
+  }, 30_000)
 
   test("uploading takes being able to write in the conversation", async () => {
     const { owner, ben, ana, workspaceId, channel } = await setup()

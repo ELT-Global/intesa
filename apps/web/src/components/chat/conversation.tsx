@@ -1,4 +1,4 @@
-import { CHAT_ATTACHMENT_MAX_BYTES, CHAT_ATTACHMENTS_MAX } from "@intesa/api/schemas"
+import { CHAT_ATTACHMENTS_MAX, CHAT_SIZE_LIMITS } from "@intesa/api/schemas"
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Paperclip } from "lucide-react"
@@ -303,7 +303,7 @@ function DropOverlay() {
         </span>
         <p className="text-sm font-medium">Drop files to attach</p>
         <p className="text-xs text-muted-foreground">
-          Up to {CHAT_ATTACHMENTS_MAX} files, {CHAT_ATTACHMENT_MAX_BYTES / (1024 * 1024)} MB each
+          Up to {CHAT_ATTACHMENTS_MAX} files, {CHAT_SIZE_LIMITS}
         </p>
       </div>
     </div>

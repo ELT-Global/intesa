@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap, redo } from "@codemirror/command
 import { Annotation, Compartment, EditorSelection, EditorState } from "@codemirror/state"
 import { EditorView, keymap, placeholder as placeholderExt } from "@codemirror/view"
 import { useEffect, useRef } from "react"
-import { createMarkdownEditorExtensions, imageUploads } from "./core"
+import { createMarkdownEditorExtensions, imageUploads, openMedia } from "./core"
 import type { EditorViewProps } from "./types"
 
 /** Marks the transactions that copy the `value` prop into the document, so they are not echoed. */
@@ -32,6 +32,7 @@ export default function MarkdownEditorView({
   keepsEscape,
   restore,
   uploadImage,
+  onOpenMedia,
   readOnly,
 }: EditorViewProps) {
   const host = useRef<HTMLDivElement>(null)
@@ -40,6 +41,8 @@ export default function MarkdownEditorView({
   onChangeRef.current = onChange
   const uploadRef = useRef(uploadImage)
   uploadRef.current = uploadImage
+  const openRef = useRef(onOpenMedia)
+  openRef.current = onOpenMedia
   // The last text this editor produced or was given; lets the sync effect skip echoes
   // without serialising the document on every render.
   const synced = useRef(value)
@@ -63,6 +66,7 @@ export default function MarkdownEditorView({
           attrs.of(contentAttrs(label, keepsEscape)),
           placeholder ? placeholderExt(placeholder) : [],
           uploadImage ? imageUploads((file) => uploadRef.current?.(file) ?? Promise.reject()) : [],
+          onOpenMedia ? openMedia.of((media, index) => openRef.current?.(media, index)) : [],
           maxLength ? EditorState.changeFilter.of((tr) => tr.newDoc.length <= maxLength) : [],
           readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : [],
           EditorView.updateListener.of((u) => {

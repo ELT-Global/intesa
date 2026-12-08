@@ -1,11 +1,12 @@
 import { mkdirSync, statSync } from "node:fs"
 import { basename, extname, join, resolve } from "node:path"
 import {
-  CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENT_TYPES,
   CHAT_ATTACHMENTS_MAX,
+  CHAT_SIZE_LIMITS,
   type ChatAttachment,
   type ChatMessage,
+  chatAttachmentMaxBytes,
   chatAttachmentType,
 } from "@intesa/api/schemas"
 import { z } from "zod"
@@ -23,11 +24,10 @@ import { attachmentUrl, fileSize, loadMessage, messageArg, titleOf } from "./sha
 
 export type LocalChatFile = { path: string; name: string; size: number }
 
-const MAX_MB = CHAT_ATTACHMENT_MAX_BYTES / (1024 * 1024)
 const EXTENSIONS = Object.keys(CHAT_ATTACHMENT_TYPES)
 
 // What chat takes, for help and errors.
-export const ACCEPTED = `${EXTENSIONS.join(", ")}; up to ${MAX_MB} MB each, ${CHAT_ATTACHMENTS_MAX} per message`
+export const ACCEPTED = `${EXTENSIONS.join(", ")}; up to ${CHAT_SIZE_LIMITS}, ${CHAT_ATTACHMENTS_MAX} per message`
 
 export const attachFlag = z
   .array(z.string())
@@ -55,15 +55,19 @@ export function checkChatFiles(ctx: Ctx, paths: string[]): LocalChatFile[] {
     }
     if (!stat.isFile()) throw usageError(`${typed}: not a file`)
     const name = basename(path)
-    if (!chatAttachmentType(name)) {
+    const mimeType = chatAttachmentType(name)
+    if (!mimeType) {
       throw cliError(
         "VALIDATION_ERROR",
         `${name}: chat does not take ${extname(name) ? `${extname(name)} files` : "files without an extension"}`,
         `Chat takes ${ACCEPTED}.`,
       )
     }
-    if (stat.size > CHAT_ATTACHMENT_MAX_BYTES) {
-      throw invalid(`${name}: files must be ${MAX_MB} MB or smaller (it is ${fileSize(stat.size)})`)
+    const max = chatAttachmentMaxBytes(mimeType)
+    if (stat.size > max) {
+      throw invalid(
+        `${name}: files must be ${max / (1024 * 1024)} MB or smaller (it is ${fileSize(stat.size)})`,
+      )
     }
     if (stat.size === 0) throw invalid(`${name}: the file is empty`)
     return { path, name, size: stat.size }

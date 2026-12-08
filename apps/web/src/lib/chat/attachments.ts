@@ -1,7 +1,7 @@
 import {
-  CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENTS_MAX,
   type ChatAttachment,
+  chatAttachmentMaxBytes,
   chatAttachmentType,
 } from "@intesa/api/schemas"
 import { ApiError } from "../api"
@@ -24,13 +24,13 @@ export function fileSize(bytes: number): string {
   return `${value.toFixed(digits)} ${UNITS[unit]}`
 }
 
-const MAX_MB = CHAT_ATTACHMENT_MAX_BYTES / (1024 * 1024)
-
 /** Why a file cannot be attached, or null when it can (the server checks again). */
 export function fileProblem(file: { name: string; size: number }): string | null {
-  if (!chatAttachmentType(file.name)) return `${file.name}: this type of file can't be attached.`
-  if (file.size > CHAT_ATTACHMENT_MAX_BYTES) {
-    return `${file.name} is larger than ${MAX_MB} MB.`
+  const mimeType = chatAttachmentType(file.name)
+  if (!mimeType) return `${file.name}: this type of file can't be attached.`
+  const max = chatAttachmentMaxBytes(mimeType)
+  if (file.size > max) {
+    return `${file.name} is larger than ${max / (1024 * 1024)} MB.`
   }
   if (file.size === 0) return `${file.name} is empty.`
   return null

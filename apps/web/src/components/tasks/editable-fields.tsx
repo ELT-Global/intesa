@@ -1,5 +1,5 @@
-import { MarkdownEditor } from "@intesa/markdown-editor"
 import { useEffect, useRef, useState } from "react"
+import { MarkdownEditor } from "@/components/markdown-editor"
 import { TASK_BODY_MAX_LENGTH } from "@/lib/tasks"
 import { cn } from "@/lib/utils"
 
@@ -83,8 +83,9 @@ export function EditableText({
 
 /**
  * Markdown description that saves on blur. Escape reverts an unsaved edit. Pasted or dropped
- * images go through `upload` and are inserted as Markdown images; `discard` removes an upload
- * that never reached a saved description, when the owner can delete one.
+ * images and videos go through `upload` and are inserted as Markdown images; `discard` removes
+ * an upload that never reached a saved description, when the owner can delete one. Clicking a
+ * picture or video opens it in the spotlight.
  */
 export function DescriptionField({
   label = "Description",
