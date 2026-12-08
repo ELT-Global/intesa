@@ -52,3 +52,34 @@ test("cards tick once when reviewed, twice when tested, and are outlined when bo
   await expect(card(page, "Only reviewed")).not.toHaveAttribute("data-signed-off")
   await expect(card(page, "Only tested")).not.toHaveAttribute("data-signed-off")
 })
+
+test("the card menu marks a task tested or reviewed, starting with the signed-in user", async ({
+  page,
+  browser,
+}) => {
+  const { slug, workspaceId } = await workspaceWithMember(page, browser)
+  const project = await createProject(page, workspaceId, "Project")
+  await createTaskViaApi(page, project.id, { title: "Ship it" })
+  await page.goto(`/w/${slug}/projects/${project.id}/board`)
+
+  await card(page, "Ship it").click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Mark as tested…" }).click()
+  const dialog = page.getByRole("dialog", { name: "Mark as tested" })
+  await expect(dialog.getByRole("button", { name: "Tested by: Ada Lovelace" })).toBeVisible()
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(card(page, "Ship it").getByRole("img", { name: "Tested" })).toBeVisible()
+
+  // Once tested, only reviewing is left to offer; another person can be picked.
+  await card(page, "Ship it").click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: "Mark as tested…" })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Mark as reviewed…" }).click()
+  const review = page.getByRole("dialog", { name: "Mark as reviewed" })
+  await review.getByRole("button", { name: "Reviewed by: Ada Lovelace" }).click()
+  await page.getByRole("option", { name: /Grace Hopper/ }).click()
+  await review.getByRole("button", { name: "Save" }).click()
+  await expect(review).toHaveCount(0)
+  await expect(card(page, "Ship it")).toHaveAttribute("data-signed-off", "true")
+
+  await card(page, "Ship it").click({ button: "right" })
+  await expect(page.getByRole("menuitem", { name: /Mark as/ })).toHaveCount(0)
+})

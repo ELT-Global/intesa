@@ -65,7 +65,11 @@ export function compileQuery(flags: Flags) {
   const terms = parseTerms(query)
   const namesStatus = terms.some((t) => t.field === "status" && !t.negated && t.value !== "")
   if (!flags.includeComplete && !namesStatus) query = `${query} -status:complete`.trim()
-  const wantsMe = terms.some((t) => t.field === "assignee" && t.value.split(",").includes("me"))
+  const wantsMe = terms.some(
+    (t) =>
+      (t.field === "assignee" || t.field === "tested" || t.field === "reviewed") &&
+      t.value.split(",").includes("me"),
+  )
   return { query, wantsMe }
 }
 
@@ -116,8 +120,8 @@ export const list = defineCommand({
     "--parent lists a task's subtasks.\n\n" +
     "Filtering uses the web search syntax: -Q takes a query as typed in the search box\n" +
     '(free text, "phrases", status:a,b, assignee:me, tag:x, priority:none, due:soon, has:due,\n' +
-    "no:tag, -negation) and the filter flags add the same terms. -a and -t name people and\n" +
-    "tags exactly, as `task create` does. Completed tasks are hidden unless\n" +
+    "no:tag, tested:no, reviewed:me, -negation) and the filter flags add the same terms. -a\n" +
+    "and -t name people and tags exactly, as `task create` does. Completed tasks are hidden unless\n" +
     "--include-complete is given or a status is named.",
   flags: z.object({
     mine: z

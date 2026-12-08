@@ -17,13 +17,20 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog"
-import { meQuery } from "@/lib/queries"
-import { type TaskSummary, useDeleteTask, useUpdateTask } from "@/lib/tasks"
+import { meQuery, projectQuery } from "@/lib/queries"
+import { type TaskSummary, type UserRef, useDeleteTask, useUpdateTask } from "@/lib/tasks"
 import { NO_PRIORITY, PriorityOptions, priorityFromValue, StatusOptions } from "./properties"
+import { SignoffPicker } from "./signoff-picker"
 import { useTaskParam } from "./task-param"
 import { useStatusChange } from "./use-status-change"
 
 const PRIMARY = "[data-task-primary]"
+
+type SignoffField = "testedBy" | "reviewedBy"
+const SIGNOFF_LABEL: Record<SignoffField, { label: string; action: string; verb: string }> = {
+  testedBy: { label: "Tested by", action: "Mark as tested", verb: "tested" },
+  reviewedBy: { label: "Reviewed by", action: "Mark as reviewed", verb: "reviewed" },
+}
 
 /**
  * Right-click (or Shift+F10 / the Menu key on the focused card or row) quick actions for one
@@ -32,6 +39,7 @@ const PRIMARY = "[data-task-primary]"
  */
 export function TaskContextMenu({ task, children }: { task: TaskSummary; children: ReactNode }) {
   const [confirming, setConfirming] = useState(false)
+  const [signing, setSigning] = useState<SignoffField | null>(null)
   const anchor = useRef<HTMLElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const changeStatus = useStatusChange()
@@ -73,6 +81,10 @@ export function TaskContextMenu({ task, children }: { task: TaskSummary; childre
               returnFocus.current = anchor.current?.querySelector<HTMLElement>(PRIMARY) ?? null
               setConfirming(true)
             }}
+            onSignoff={(field) => {
+              returnFocus.current = anchor.current?.querySelector<HTMLElement>(PRIMARY) ?? null
+              setSigning(field)
+            }}
           />
         </ContextMenuContent>
       </ContextMenu>
@@ -86,6 +98,18 @@ export function TaskContextMenu({ task, children }: { task: TaskSummary; childre
           <ConfirmDelete task={task} onClose={() => setConfirming(false)} />
         </DialogContent>
       </Dialog>
+
+      <Dialog open={signing !== null} onOpenChange={(open) => !open && setSigning(null)}>
+        {signing && (
+          <DialogContent
+            title={SIGNOFF_LABEL[signing].action}
+            description={`Who ${SIGNOFF_LABEL[signing].verb} ${task.key}?`}
+            returnFocusRef={returnFocus}
+          >
+            <SignoffForm task={task} field={signing} onClose={() => setSigning(null)} />
+          </DialogContent>
+        )}
+      </Dialog>
     </>
   )
 }
@@ -94,10 +118,12 @@ function TaskMenuItems({
   task,
   onStatus,
   onDelete,
+  onSignoff,
 }: {
   task: TaskSummary
   onStatus: (status: TaskStatus) => void
   onDelete: () => void
+  onSignoff: (field: SignoffField) => void
 }) {
   const update = useUpdateTask()
   const me = useQuery(meQuery).data
@@ -162,6 +188,15 @@ function TaskMenuItems({
           {assignedToMe ? "Unassign me" : "Assign to me"}
         </ContextMenuItem>
       )}
+      {/* Subtasks are never asked who signed them off. "Nobody" counts as not yet. */}
+      {!task.parentTaskId && !task.testedBy && (
+        <ContextMenuItem onSelect={() => onSignoff("testedBy")}>Mark as tested…</ContextMenuItem>
+      )}
+      {!task.parentTaskId && !task.reviewedBy && (
+        <ContextMenuItem onSelect={() => onSignoff("reviewedBy")}>
+          Mark as reviewed…
+        </ContextMenuItem>
+      )}
       <ContextMenuSub>
         <ContextMenuSubTrigger>Due date</ContextMenuSubTrigger>
         <ContextMenuSubContent>
@@ -196,6 +231,68 @@ function TaskMenuItems({
       <ContextMenuItem destructive onSelect={onDelete}>
         Delete…
       </ContextMenuItem>
+    </>
+  )
+}
+
+/** Who tested or reviewed the task, starting with the signed-in user. */
+function SignoffForm({
+  task,
+  field,
+  onClose,
+}: {
+  task: TaskSummary
+  field: SignoffField
+  onClose: () => void
+}) {
+  const update = useUpdateTask()
+  const me = useQuery(meQuery).data
+  const workspaceId = useQuery(projectQuery(task.projectId)).data?.workspaceId
+  const [picked, setPicked] = useState<UserRef | null>()
+  const value =
+    picked !== undefined ? picked : me ? { id: me.id, name: me.name, avatarUrl: me.avatarUrl } : undefined
+  const { label } = SIGNOFF_LABEL[field]
+
+  function save() {
+    if (value === undefined) return
+    onClose()
+    const id = value?.id ?? null
+    update.mutate({
+      taskId: task.id,
+      projectId: task.projectId,
+      patch: field === "testedBy" ? { testedById: id } : { reviewedById: id },
+      view: { [field]: value },
+    })
+  }
+
+  return (
+    <>
+      <form
+        className="flex items-center justify-between gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save()
+        }}
+      >
+        <span className="text-[13px]">{label}</span>
+        {workspaceId && (
+          <SignoffPicker
+            field
+            label={label}
+            workspaceId={workspaceId}
+            value={value}
+            onChange={setPicked}
+          />
+        )}
+      </form>
+      <DialogFooter>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button variant="primary" size="sm" disabled={value === undefined} onClick={save}>
+          Save
+        </Button>
+      </DialogFooter>
     </>
   )
 }

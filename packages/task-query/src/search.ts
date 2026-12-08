@@ -12,6 +12,9 @@ export type SearchableTask = {
   subtaskCount: number
   assignees: readonly { id: string; name: string }[]
   tags: readonly { id: string; name: string }[]
+  /** Who signed it off: a person, null for "Nobody", absent while unanswered. */
+  reviewedBy?: { id: string; name: string } | null
+  testedBy?: { id: string; name: string } | null
 }
 
 /**
@@ -19,7 +22,8 @@ export type SearchableTask = {
  *
  *   - `text`              free text, matched against the key, title and description
  *   - `"two words"`       free text containing spaces
- *   - `field:value`       a filter, e.g. `priority:medium`, `status:in_progress`, `assignee:me`
+ *   - `field:value`       a filter, e.g. `priority:medium`, `status:in_progress`, `assignee:me`,
+ *                         `tested:no`, `reviewed:me`
  *   - `field:a,b`         any of several values
  *   - `-field:value`      negated filter (`-text` negates free text)
  *
@@ -33,6 +37,8 @@ export const SEARCH_FIELDS = [
   { name: "assignee", hint: "A person, me or unassigned" },
   { name: "tag", hint: "A tag name" },
   { name: "due", hint: "Overdue, soon, today, none or a date" },
+  { name: "tested", hint: "Yes, no, me or a person" },
+  { name: "reviewed", hint: "Yes, no, me or a person" },
   { name: "has", hint: "due, assignee, tag, priority, subtasks, description" },
   { name: "no", hint: "due, assignee, tag, priority, subtasks, description" },
 ] as const
@@ -42,6 +48,7 @@ export type SearchField = (typeof SEARCH_FIELDS)[number]["name"]
 const FIELD_NAMES: ReadonlySet<string> = new Set(SEARCH_FIELDS.map((f) => f.name))
 const HAS_VALUES = ["due", "assignee", "tag", "priority", "subtasks", "description"] as const
 const DUE_VALUES = ["overdue", "soon", "today", "none"] as const
+const SIGNOFF_VALUES = ["yes", "no", "me"] as const
 
 export type Term = {
   /** Where the term sits in the query string, quotes and any leading `-` included. */
@@ -135,10 +142,27 @@ function matchesValue(task: SearchableTask, field: SearchField, value: string, c
       if (value === "soon") return dueState(task.dueAt, task.status, ctx.now) === "soon"
       if (value === "today") return task.dueAt === dayFromToday(0, ctx.now)
       return task.dueAt.startsWith(value)
+    case "tested":
+      return signedBy(task.testedBy, value, ctx)
+    case "reviewed":
+      return signedBy(task.reviewedBy, value, ctx)
     case "has":
     case "no":
       return hasProperty(task, value)
   }
+}
+
+/** `tested:`/`reviewed:` values. "Nobody" and unanswered both count as not signed off. */
+function signedBy(
+  user: { id: string; name: string } | null | undefined,
+  value: string,
+  ctx: SearchContext,
+) {
+  if (value === "no" || value === "none") return !user
+  if (!user) return false
+  if (value === "yes") return true
+  if (value === "me") return !!ctx.meId && user.id === ctx.meId
+  return user.id === value || user.name.toLowerCase().includes(value)
 }
 
 function hasProperty(task: SearchableTask, what: string) {
@@ -207,8 +231,15 @@ const quoteIfNeeded = (v: string) => (/\s/.test(v) ? `"${v}"` : v)
 
 function valueCandidates(
   field: SearchField,
-  tasks: readonly Pick<SearchableTask, "assignees" | "tags">[],
+  tasks: readonly Pick<SearchableTask, "assignees" | "tags" | "testedBy" | "reviewedBy">[],
 ): string[] {
+  const people = (more?: "testedBy" | "reviewedBy") =>
+    distinctSorted(
+      tasks.flatMap((t) => {
+        const signer = more ? t[more] : null
+        return [...t.assignees.map((a) => a.name), ...(signer ? [signer.name] : [])]
+      }),
+    )
   switch (field) {
     case "status":
       return [...TASK_STATUSES]
@@ -223,8 +254,11 @@ function valueCandidates(
       return [
         "me",
         "unassigned",
-        ...distinctSorted(tasks.flatMap((t) => t.assignees.map((a) => a.name))),
+        ...people(),
       ]
+    case "tested":
+    case "reviewed":
+      return [...SIGNOFF_VALUES, ...people(field === "tested" ? "testedBy" : "reviewedBy")]
     case "tag":
       return distinctSorted(tasks.flatMap((t) => t.tags.map((g) => g.name)))
   }
@@ -237,7 +271,7 @@ function valueCandidates(
 export function suggest(
   query: string,
   caret: number,
-  tasks: readonly Pick<SearchableTask, "assignees" | "tags">[],
+  tasks: readonly Pick<SearchableTask, "assignees" | "tags" | "testedBy" | "reviewedBy">[],
 ): { suggestions: Suggestion[]; start: number; end: number } {
   const none = { suggestions: [], start: caret, end: caret }
   const term = parseTerms(query).find((t) => caret >= t.start && caret <= t.end)
@@ -260,7 +294,8 @@ export function suggest(
         insert: `${dash}${f.name}:`,
         partial: true,
       }))
-    return { suggestions: suggestions.slice(0, MAX_SUGGESTIONS), start, end }
+    // Every field fits: the list is short and fixed.
+    return { suggestions, start, end }
   }
   if (!term.field) return none
 

@@ -172,6 +172,23 @@ describe("compileSearch", () => {
     expect(run("no:tag,assignee", [rich, bare])).toEqual(["Bare"])
     expect(run("has:nonsense", [rich, bare])).toEqual(["Rich", "Bare"])
   })
+
+  test("tested and reviewed match yes, no, me and a person", () => {
+    const both = task({ title: "Both", testedBy: olive, reviewedBy: bob })
+    const reviewed = task({ title: "Reviewed", testedBy: null, reviewedBy: olive })
+    const neither = task({ title: "Neither" })
+    const tasks = [both, reviewed, neither]
+    expect(run("tested:yes", tasks)).toEqual(["Both"])
+    expect(run("tested:no", tasks)).toEqual(["Reviewed", "Neither"]) // "Nobody" counts as no
+    expect(run("-tested:yes", tasks)).toEqual(["Reviewed", "Neither"])
+    expect(run("reviewed:no", tasks)).toEqual(["Neither"])
+    expect(run("reviewed:me", tasks, { meId: "u1" })).toEqual(["Reviewed"])
+    expect(run("reviewed:me", tasks)).toEqual([])
+    expect(run("reviewed:bob", tasks)).toEqual(["Both"])
+    expect(run('tested:"olive owner"', tasks)).toEqual(["Both"])
+    expect(run("tested:u1", tasks)).toEqual(["Both"])
+    expect(run("reviewed:yes tested:no", tasks)).toEqual(["Reviewed"])
+  })
 })
 
 describe("suggest", () => {
@@ -183,7 +200,17 @@ describe("suggest", () => {
     suggest(query, caret, tasks).suggestions.map((s) => s.label)
 
   test("an empty query lists every field", () => {
-    expect(labels("")).toEqual(["status:", "priority:", "assignee:", "tag:", "due:", "has:", "no:"])
+    expect(labels("")).toEqual([
+      "status:",
+      "priority:",
+      "assignee:",
+      "tag:",
+      "due:",
+      "tested:",
+      "reviewed:",
+      "has:",
+      "no:",
+    ])
   })
 
   test("a partial word completes to the fields that start with it", () => {
@@ -205,6 +232,14 @@ describe("suggest", () => {
   test("people and tags come from the tasks, once each", () => {
     expect(labels("assignee:")).toEqual(["me", "unassigned", "Bob", "Olive Owner"])
     expect(labels("tag:")).toEqual(["bug", "ui"])
+  })
+
+  test("tested and reviewed offer yes, no, me and people, signers included", () => {
+    const signed = [...tasks, task({ testedBy: { id: "u3", name: "Tess Tester" } })]
+    const offered = (q: string) => suggest(q, q.length, signed).suggestions.map((s) => s.label)
+    expect(offered("tested:")).toEqual(["yes", "no", "me", "Bob", "Olive Owner", "Tess Tester"])
+    expect(offered("reviewed:")).toEqual(["yes", "no", "me", "Bob", "Olive Owner"])
+    expect(labels("t")).toEqual(["tag:", "tested:"])
   })
 
   test("a later word of a name matches, and the name is quoted on insert", () => {
