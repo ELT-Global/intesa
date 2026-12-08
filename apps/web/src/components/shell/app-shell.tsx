@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMatches } from "@tanstack/react-router"
 import { Menu, PanelLeft, X } from "lucide-react"
-import { createContext, type ReactNode, useContext, useRef, useState } from "react"
+import { createContext, type ReactNode, useContext, useState } from "react"
 import { createPortal } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -71,7 +71,6 @@ export function AppShell({
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const { collapsed, toggle } = useSidebarCollapsed()
-  const toggleRef = useRef<HTMLButtonElement>(null)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   // The kanban board needs the full main area and its own scrolling.
   const fullBleed = useMatches({ select: (ms) => ms.some((m) => m.staticData.fullBleed) })
@@ -98,17 +97,32 @@ export function AppShell({
         )}
       >
         <div className="h-full w-64 overflow-y-auto lg:max-xl:w-60">
-          <SidebarContent
-            workspace={workspace}
-            workspaces={workspaces}
-            onCollapse={() => {
-              // The sidebar goes inert; keep focus on the control that brings it back.
-              toggleRef.current?.focus()
-              toggle()
-            }}
-          />
+          <SidebarContent workspace={workspace} workspaces={workspaces} />
         </div>
       </aside>
+      {/* The sidebar's edge: a line that shows on hover and collapses or expands it on click.
+          Collapsed, it sits at the screen's left edge. Mouse only; the top bar toggle and `[`
+          cover the keyboard. */}
+      <div className="relative z-30 hidden w-0 shrink-0 md:block">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden
+          title={collapsed ? "Expand sidebar ([)" : "Collapse sidebar ([)"}
+          onClick={toggle}
+          className={cn(
+            "group absolute inset-y-0 w-2 outline-none",
+            collapsed ? "left-0 cursor-e-resize" : "-left-1 cursor-w-resize",
+          )}
+        >
+          <span
+            className={cn(
+              "absolute inset-y-0 w-px bg-transparent transition-colors duration-150 group-hover:bg-ring/50 group-hover:delay-75 motion-reduce:transition-none",
+              collapsed ? "left-0" : "left-1/2 -translate-x-1/2",
+            )}
+          />
+        </button>
+      </div>
 
       <TopBarSlot.Provider value={slot}>
         <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -118,7 +132,6 @@ export function AppShell({
               setSlot={setSlot}
               sidebarToggle={
                 <Button
-                  ref={toggleRef}
                   variant="ghost"
                   size="sm"
                   icon
