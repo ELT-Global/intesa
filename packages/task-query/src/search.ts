@@ -251,11 +251,7 @@ function valueCandidates(
     case "no":
       return [...HAS_VALUES]
     case "assignee":
-      return [
-        "me",
-        "unassigned",
-        ...people(),
-      ]
+      return ["me", "unassigned", ...people()]
     case "tested":
     case "reviewed":
       return [...SIGNOFF_VALUES, ...people(field === "tested" ? "testedBy" : "reviewedBy")]

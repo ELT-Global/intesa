@@ -250,7 +250,11 @@ function SignoffForm({
   const workspaceId = useQuery(projectQuery(task.projectId)).data?.workspaceId
   const [picked, setPicked] = useState<UserRef | null>()
   const value =
-    picked !== undefined ? picked : me ? { id: me.id, name: me.name, avatarUrl: me.avatarUrl } : undefined
+    picked !== undefined
+      ? picked
+      : me
+        ? { id: me.id, name: me.name, avatarUrl: me.avatarUrl }
+        : undefined
   const { label } = SIGNOFF_LABEL[field]
 
   function save() {
