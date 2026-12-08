@@ -63,6 +63,8 @@ test("a card's context menu lists its actions in order and Escape closes it", as
     "Status",
     "Priority",
     "Assign to me",
+    "Mark as tested…",
+    "Mark as reviewed…",
     "Due date",
     "Copy link",
     "Copy ID",
