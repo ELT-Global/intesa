@@ -3,7 +3,7 @@ name: intesa
 description: Manage Intesa tasks, projects, members, tags, custom fields, task attachments, technical interviews of candidates and the workspace chat from a terminal with the intesa CLI. Use when asked to list, create, edit, move, assign or delete Intesa tasks or projects, to upload or download a task's files, to record, score or look up a candidate's interview, to read, search, send or watch chat messages (channels, direct messages, mentions, files, pins), to create, join or manage chat channels, to check what is due, or when a repository has an .intesa.json file.
 compatibility: Requires the intesa CLI (a standalone binary, or Bun 1.4+ to run intesa.js) and network access to an Intesa server.
 metadata:
-  cli-version: "0.4.1"
+  cli-version: "0.4.2"
 ---
 
 # intesa

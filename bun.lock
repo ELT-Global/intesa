@@ -12,7 +12,7 @@
     },
     "apps/api": {
       "name": "@intesa/api",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@hono/zod-validator": "^0.9.1",
         "fflate": "^0.8.3",
@@ -29,7 +29,7 @@
     },
     "apps/cli": {
       "name": "@intesa/cli",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "bin": {
         "intesa": "./src/main.ts",
       },
