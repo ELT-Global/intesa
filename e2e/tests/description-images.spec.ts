@@ -256,7 +256,7 @@ test("images dropped on Artifacts are pointed to the description", async ({ page
   const artifacts = sheet.getByRole("region", { name: "Artifacts" })
   await sendImage(artifacts.getByRole("group", { name: "Drop artifacts" }), "drop", "shot.png")
   await expect(artifacts.getByRole("alert")).toContainText(
-    "shot.png: Paste or drop images into the description instead.",
+    "shot.png: Paste or drop images and videos into the description instead.",
   )
 })
 

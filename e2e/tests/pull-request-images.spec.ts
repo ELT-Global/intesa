@@ -41,7 +41,7 @@ async function setup(page: Page, found = images) {
   const answered = page.waitForResponse(`**/api/tasks/${task.id}/pull-requests/images`)
   await page.goto(`/w/${slug}/projects/${project.id}/board?task=${task.id}`)
   await answered
-  return page.getByRole("region", { name: "Images from pull requests" })
+  return page.getByRole("region", { name: "Media from pull requests" })
 }
 
 test("a linked PR's screenshots show with the description and step through in a lightbox", async ({
@@ -69,12 +69,12 @@ test("a linked PR's screenshots show with the description and step through in a 
   await expect(shown).toHaveAttribute("alt", "Before")
   await page.keyboard.press("ArrowLeft")
   await expect(page.getByText("3 / 3")).toBeVisible()
-  await page.getByRole("button", { name: "Previous image" }).click()
+  await page.getByRole("button", { name: "Previous" }).click()
   await expect(shown).toHaveAttribute("alt", "After")
 
   // Escape closes the lightbox and leaves the task open.
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: "Next image" })).toBeHidden()
+  await expect(page.getByRole("button", { name: "Next" })).toBeHidden()
   await expect(strip).toBeVisible()
 })
 
