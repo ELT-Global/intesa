@@ -1164,6 +1164,47 @@ const chatPinsAndAttachments: Migration = {
   },
 }
 
+// Web Push (ADR 0039). `push_subscriptions` holds each browser's push endpoint and the keys its
+// payloads are encrypted with; an endpoint belongs to whoever registered it last, and goes with
+// the session they registered it in (signing out, expiry). `vapid_keys`
+// holds the one key pair that signs every push, made on first use so a deploy needs no setup.
+const push: Migration = {
+  async up(db) {
+    await atomically(db, async (trx) => {
+      await trx.schema
+        .createTable("push_subscriptions")
+        .addColumn("id", text, (c) => c.primaryKey())
+        .addColumn("user_id", text, (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("session_token_hash", text, (c) =>
+          c.notNull().references("sessions.token_hash").onDelete("cascade"),
+        )
+        .addColumn("endpoint", text, (c) => c.notNull().unique())
+        .addColumn("p256dh", text, notNull)
+        .addColumn("auth", text, notNull)
+        .addColumn("created_at", text, notNull)
+        .addColumn("updated_at", text, notNull)
+        .execute()
+      await trx.schema
+        .createIndex("push_subscriptions_user_id")
+        .on("push_subscriptions")
+        .column("user_id")
+        .execute()
+      await trx.schema
+        .createIndex("push_subscriptions_session")
+        .on("push_subscriptions")
+        .column("session_token_hash")
+        .execute()
+      await trx.schema
+        .createTable("vapid_keys")
+        .addColumn("id", "integer", (c) => c.primaryKey().check(sql`id = 1`))
+        .addColumn("public_key", text, notNull)
+        .addColumn("private_key", text, notNull)
+        .addColumn("created_at", text, notNull)
+        .execute()
+    })
+  },
+}
+
 export const migrations: Record<string, Migration> = {
   "0001_initial": initial,
   "0002_tag_name_unique": tagNameIndex,
@@ -1186,4 +1227,5 @@ export const migrations: Record<string, Migration> = {
   "0019_resume_share_links": resumeShareLinks,
   "0020_chat": chat,
   "0021_chat_pins_attachments": chatPinsAndAttachments,
+  "0022_push": push,
 }

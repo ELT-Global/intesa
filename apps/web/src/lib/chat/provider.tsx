@@ -257,6 +257,7 @@ export function ChatProvider({
         // Whatever happened while we were away is fetched again; unsent messages go out.
         void qc.invalidateQueries({ queryKey: chatKeys.all })
         void flushOutbox(qc, latest.current.meId)
+        send(ws, attention(latest.current.workspace.id))
         pingTimer = setInterval(() => {
           if (Date.now() - lastHeard > DEAD_AFTER_MS) ws.close()
           else send(ws, { type: "ping" })
@@ -291,10 +292,18 @@ export function ChatProvider({
       wake()
       void flushOutbox(qc, latest.current.meId)
     }
+    // While this tab is visible and focused the server sends no push notifications: the toasts
+    // here already show what arrives.
+    const reportAttention = () => {
+      if (socket.current) send(socket.current, attention(latest.current.workspace.id))
+    }
     const onVisible = () => {
+      reportAttention()
       if (document.visibilityState === "visible") wake()
     }
     window.addEventListener("online", onOnline)
+    window.addEventListener("focus", reportAttention)
+    window.addEventListener("blur", reportAttention)
     document.addEventListener("visibilitychange", onVisible)
     connect()
     return () => {
@@ -302,6 +311,8 @@ export function ChatProvider({
       clearTimeout(retryTimer)
       clearInterval(pingTimer)
       window.removeEventListener("online", onOnline)
+      window.removeEventListener("focus", reportAttention)
+      window.removeEventListener("blur", reportAttention)
       document.removeEventListener("visibilitychange", onVisible)
       socket.current?.close()
       socket.current = null
@@ -366,6 +377,11 @@ export function ChatProvider({
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>
 }
 
+const attention = (workspaceId: string): ChatClientEvent => ({
+  type: "attention",
+  workspaceId: attentive() ? workspaceId : null,
+})
+
 function send(ws: WebSocket, event: ChatClientEvent) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(event))
 }
@@ -373,10 +389,16 @@ function send(ws: WebSocket, event: ChatClientEvent) {
 const COUNT_PREFIX = /^\(\d+\) /
 
 /**
- * Prefixes the tab title with "(n)". Pages set their own titles as you navigate, so the
- * prefix is put back whenever the <title> changes.
+ * Prefixes the tab title with "(n)", and puts n on the installed app's icon. Pages set their own
+ * titles as you navigate, so the prefix is put back whenever the <title> changes.
  */
 function useTitleCount(count: number) {
+  useEffect(() => {
+    if ("setAppBadge" in navigator) {
+      const badge = count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()
+      badge.catch(() => {})
+    }
+  }, [count])
   useEffect(() => {
     const apply = () => {
       const base = document.title.replace(COUNT_PREFIX, "")

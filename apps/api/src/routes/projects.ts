@@ -5,6 +5,7 @@ import { now } from "../db"
 import type { Deps } from "../deps"
 import { validate } from "../lib/validate"
 import { createProject, requireProject, toProjectJson } from "../projects/service"
+import { taskAssignedNotification } from "../push/notifications"
 import { PROJECT_KEY_PATTERN } from "../schemas"
 import { createTaskBody } from "../tasks/schemas"
 import { createTask, listProjectTaskSummaries, loadTaskSummaries } from "../tasks/service"
@@ -49,7 +50,7 @@ export function workspaceProjectRoutes({ db }: Deps) {
     })
 }
 
-export function projectRoutes({ db }: Deps) {
+export function projectRoutes({ db, push }: Deps) {
   return new Hono<AppEnv>()
     .use(requireUser(db))
     .get("/:projectId", async (c) => {
@@ -83,7 +84,9 @@ export function projectRoutes({ db }: Deps) {
     })
     .post("/:projectId/tasks", validate("json", createTaskBody), async (c) => {
       const { project } = await requireProject(db, c.var.user.id, c.req.param("projectId"))
-      const id = await createTask(db, c.var.user.id, project, c.req.valid("json"))
+      const input = c.req.valid("json")
+      const id = await createTask(db, c.var.user.id, project, input)
+      push.later(() => taskAssignedNotification(db, id, input.assigneeIds ?? [], c.var.user.id))
       const [task] = await loadTaskSummaries(db, [id])
       return c.json({ task: task as NonNullable<typeof task> }, 201)
     })

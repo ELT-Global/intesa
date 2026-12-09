@@ -12,6 +12,7 @@ import { webhookRoutes } from "./github/webhook"
 import { compressJson } from "./lib/compress-json"
 import { ApiError, onError } from "./lib/errors"
 import { requestLog } from "./lib/request-log"
+import { createPushRuntime, type PushRuntime } from "./push/service"
 import { authRoutes } from "./routes/auth"
 import { bugRoutes, projectBugRoutes, workspaceBugRoutes } from "./routes/bugs"
 import { chatRoutes, workspaceChatRoutes } from "./routes/chat"
@@ -23,6 +24,7 @@ import { interviewRoutes, sharedResumeRoutes, workspaceInterviewRoutes } from ".
 import { meRoutes } from "./routes/me"
 import { memberRoutes } from "./routes/members"
 import { projectRoutes, workspaceProjectRoutes } from "./routes/projects"
+import { pushRoutes } from "./routes/push"
 import { searchRoutes } from "./routes/search"
 import { storageRoutes } from "./routes/storage"
 import { tagRoutes, workspaceTagRoutes } from "./routes/tags"
@@ -39,14 +41,23 @@ export type AppDeps = {
   webDist?: string
   // Sockets, buffered read positions and background jobs; the server drains it on shutdown.
   chat?: ChatRuntime
+  // Web Push notifications being sent; also drained on shutdown.
+  push?: PushRuntime
 }
 
-export function createApp({ db, config, webDist, chat = createChatRuntime({ db }) }: AppDeps) {
+export function createApp({
+  db,
+  config,
+  webDist,
+  chat = createChatRuntime({ db }),
+  push = createPushRuntime({ db, config }),
+}: AppDeps) {
   const deps = {
     db,
     config,
     attempts: createAttemptLimiter(MAX_CODE_ATTEMPTS, LOCKOUT_MS),
     chat,
+    push,
   }
   const api = new Hono()
     .get("/health", async (c) => {
@@ -59,6 +70,7 @@ export function createApp({ db, config, webDist, chat = createChatRuntime({ db }
     .route("/auth/device", deviceRoutes(deps))
     // Before /me so its handlers run ahead of the /me guard (see tokenRoutes).
     .route("/me/tokens", tokenRoutes(deps))
+    .route("/me/push", pushRoutes(deps))
     .route("/me", meRoutes(deps))
     .route("/users", userRoutes(deps))
     .route("/workspaces", workspaceRoutes(deps))

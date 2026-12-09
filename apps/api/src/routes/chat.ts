@@ -48,6 +48,7 @@ import type { ChatSocketData } from "../chat/socket"
 import type { Deps } from "../deps"
 import { ApiError } from "../lib/errors"
 import { validate } from "../lib/validate"
+import { chatMessageNotification } from "../push/notifications"
 import { requireMembership } from "../workspaces/membership"
 
 export function workspaceChatRoutes({ db, chat }: Deps) {
@@ -109,7 +110,7 @@ export function workspaceChatRoutes({ db, chat }: Deps) {
   )
 }
 
-export function chatRoutes({ db, config, chat }: Deps) {
+export function chatRoutes({ db, config, chat, push }: Deps) {
   const channelUpdated = async (workspaceId: string, channelId: string) =>
     chat.hub.send(await channelMemberIds(db, channelId), {
       type: "channel.updated",
@@ -288,6 +289,7 @@ export function chatRoutes({ db, config, chat }: Deps) {
             message,
           })
           chat.unfurlLater(channel.workspaceId, message.id, urls)
+          push.later(() => chatMessageNotification(db, chat.hub, channel, message))
         }
         return c.json({ message }, created ? 201 : 200)
       })

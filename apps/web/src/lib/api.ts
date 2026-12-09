@@ -1,5 +1,6 @@
 import type { AppType } from "@intesa/api"
 import { hc, type InferResponseType } from "hono/client"
+import { turnOffPush } from "./push"
 
 // Same-origin: Vite proxies /api in dev, Hono serves it in production.
 export const client = hc<AppType>("/", { init: { credentials: "same-origin" } })
@@ -92,7 +93,13 @@ export const api = {
   devLogin: (json: { email: string; name?: string }) =>
     unwrap(client.api.auth["dev-login"].$post({ json })),
   verify2fa: (code: string) => unwrap(client.api.auth["2fa"].$post({ json: { code } })),
-  logout: () => unwrap(client.api.auth.logout.$post()),
+  // This browser stops getting the signed-out person's notifications (the server also drops
+  // them with the session), without holding up sign-out on a slow network.
+  logout: async () => {
+    await Promise.race([turnOffPush().catch(() => {}), new Promise((r) => setTimeout(r, 2000))])
+    if ("clearAppBadge" in navigator) navigator.clearAppBadge().catch(() => {})
+    return unwrap(client.api.auth.logout.$post())
+  },
 
   me: () => unwrap(client.api.me.$get()),
   updateMe: (json: { name: string }) => unwrap(client.api.me.$patch({ json })),

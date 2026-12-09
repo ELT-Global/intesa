@@ -3,6 +3,7 @@ import { useEffect } from "react"
 import { StatusChangeProvider } from "@/components/tasks/use-status-change"
 import { ApiError } from "@/lib/api"
 import { preloadEditorWhenIdle } from "@/lib/preload-editor"
+import { syncPushSubscription } from "@/lib/push"
 import { meQuery } from "@/lib/queries"
 import { rememberReturnPath, takeReturnPath } from "@/lib/sign-in-return"
 
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   useEffect(preloadEditorWhenIdle, [])
+  useEffect(() => void syncPushSubscription(), [])
   return (
     <StatusChangeProvider>
       <Outlet />

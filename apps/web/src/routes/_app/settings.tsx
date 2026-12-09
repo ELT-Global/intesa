@@ -5,6 +5,7 @@ import { useRef, useState } from "react"
 import { renderSVG } from "uqr"
 import { PageTitle } from "@/components/page"
 import { AccessTokensPanel } from "@/components/settings/access-tokens"
+import { NotificationsPanel } from "@/components/settings/notifications"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Field, FormError } from "@/components/ui/field"
@@ -51,10 +52,11 @@ function SettingsPage() {
       <main className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-8">
         <PageTitle
           title="Account."
-          description="Your profile, sign-in security and access tokens."
+          description="Your profile, sign-in security, notifications and access tokens."
         />
         <ProfilePanel />
         <TwoFactorPanel />
+        <NotificationsPanel />
         <AccessTokensPanel />
       </main>
     </div>

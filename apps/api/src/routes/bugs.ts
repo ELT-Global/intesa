@@ -16,6 +16,7 @@ import type { Deps } from "../deps"
 import { ApiError } from "../lib/errors"
 import { validate } from "../lib/validate"
 import { requireProject } from "../projects/service"
+import { taskAssignedNotification } from "../push/notifications"
 import { loadTaskSummaries } from "../tasks/service"
 import { requireMembership } from "../workspaces/membership"
 
@@ -39,7 +40,7 @@ export function workspaceBugRoutes({ db }: Deps) {
   })
 }
 
-export function bugRoutes({ db }: Deps) {
+export function bugRoutes({ db, push }: Deps) {
   return (
     new Hono<AppEnv>()
       .use(requireUser(db))
@@ -68,7 +69,9 @@ export function bugRoutes({ db }: Deps) {
       })
       .post("/:bugId/tasks", validate("json", regressionTaskBody), async (c) => {
         const bug = await requireBug(db, c.var.user.id, c.req.param("bugId"))
-        const id = await openRegression(db, c.var.user.id, bug, c.req.valid("json"))
+        const input = c.req.valid("json")
+        const id = await openRegression(db, c.var.user.id, bug, input)
+        push.later(() => taskAssignedNotification(db, id, input.assigneeIds ?? [], c.var.user.id))
         const [task] = await loadTaskSummaries(db, [id])
         return c.json(
           { task: task as NonNullable<typeof task>, bug: await loadBug(db, bug.id) },

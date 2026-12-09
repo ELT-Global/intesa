@@ -500,8 +500,13 @@ async function assertTags(db: Db, workspaceId: string, tagIds: string[]) {
 }
 
 // Applied as a diff so the people who stay assigned keep their assignment interval; those
-// removed have theirs closed at `ts` and those added get one opened.
-async function replaceAssignees(db: Db, taskId: string, userIds: string[], ts: string) {
+// removed have theirs closed at `ts` and those added get one opened. Returns those added.
+async function replaceAssignees(
+  db: Db,
+  taskId: string,
+  userIds: string[],
+  ts: string,
+): Promise<string[]> {
   const current = await db
     .selectFrom("taskAssignees")
     .select("userId")
@@ -543,6 +548,7 @@ async function replaceAssignees(db: Db, taskId: string, userIds: string[], ts: s
       )
       .execute()
   }
+  return added
 }
 
 async function replaceTags(db: Db, taskId: string, tagIds: string[]) {
@@ -674,13 +680,14 @@ const insertHistory = (
 // Applies every field of the patch in one transaction, writing the task row (and its
 // updatedAt) once at the end; a rejected value rolls everything back. Moving a card within
 // its column changes only its position, which is not an edit and leaves updatedAt alone.
+// Returns the people newly assigned.
 export async function updateTask(
   db: Db,
   userId: string,
   task: TaskRow,
   patch: PatchTaskInput,
-): Promise<void> {
-  await inTransaction(db, async (trx) => {
+): Promise<string[]> {
+  return inTransaction(db, async (trx) => {
     if (patch.assigneeIds) await assertAssignees(trx, task.workspaceId, unique(patch.assigneeIds))
     if (patch.tagIds) await assertTags(trx, task.workspaceId, unique(patch.tagIds))
     await assertSignoffs(trx, task.workspaceId, patch)
@@ -732,7 +739,9 @@ export async function updateTask(
       }
     }
 
-    if (patch.assigneeIds) await replaceAssignees(trx, task.id, unique(patch.assigneeIds), ts)
+    const assigned = patch.assigneeIds
+      ? await replaceAssignees(trx, task.id, unique(patch.assigneeIds), ts)
+      : []
     if (patch.tagIds) await replaceTags(trx, task.id, unique(patch.tagIds))
     if (patch.customFields) await applyCustomFields(trx, task, patch.customFields)
     if (changed || moved) {
@@ -743,6 +752,7 @@ export async function updateTask(
         .execute()
     }
     if (patch.tagIds) await syncTaskBug(trx, userId, task.id)
+    return assigned
   })
 }
 

@@ -34,6 +34,8 @@ export function chatWebSocket(db: Db, chat: ChatRuntime): WebSocketHandler<ChatS
         ws.send(JSON.stringify({ type: "pong" }))
       } else if (event?.type === "typing" && typeof event.channelId === "string") {
         await typing(ws, event.channelId).catch(() => {})
+      } else if (event?.type === "attention") {
+        chat.hub.setAttentive(ws, typeof event.workspaceId === "string" ? event.workspaceId : null)
       }
     },
     close(ws) {

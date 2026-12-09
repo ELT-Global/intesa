@@ -24,10 +24,12 @@
     "hono": "^4.13.13",
     "kysely": "^0.29.6",
     "pg": "^8.23.1",
+    "web-push": "^3",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4"
   }
 }

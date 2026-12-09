@@ -4,6 +4,7 @@ import { createChatRuntime } from "./chat/runtime"
 import { chatWebSocket } from "./chat/socket"
 import { configFromEnv, optionalEnv } from "./config"
 import { createDb, migrate } from "./db"
+import { createPushRuntime } from "./push/service"
 import { shutdown } from "./shutdown"
 
 const log = (msg: string, extra: Record<string, unknown> = {}) =>
@@ -22,9 +23,10 @@ const db = await createDb(optionalEnv(process.env, "DATABASE_URL") ?? defaultDat
 await migrate(db)
 
 const chat = createChatRuntime({ db })
+const push = createPushRuntime({ db, config })
 // In dev the Vite server serves the web app, so static hosting is production-only.
 const serveWeb = config.nodeEnv !== "development"
-const app = createApp({ db, config, chat, webDist: serveWeb ? webDist : undefined })
+const app = createApp({ db, config, chat, push, webDist: serveWeb ? webDist : undefined })
 
 let stopping = false
 const server = Bun.serve({
@@ -49,7 +51,7 @@ const stop = async (signal: string) => {
     log("shutdown timed out")
     process.exit(1)
   }, 8_000)
-  await shutdown({ server, chat, db, log })
+  await shutdown({ server, chat, push, db, log })
   clearTimeout(force)
   process.exit(0)
 }

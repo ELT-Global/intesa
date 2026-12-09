@@ -7,6 +7,7 @@ import { taskPullRequestImages } from "../github/images"
 import { linkPullRequest, resolvePullRequest, unlinkPullRequest } from "../github/links"
 import { markReleased, RELEASE_CHECK_MS, releaseIfArrived } from "../github/releases"
 import { validate } from "../lib/validate"
+import { taskAssignedNotification } from "../push/notifications"
 import { promoteSubtask } from "../tasks/promote"
 import { addRelationship, removeRelationship } from "../tasks/relationships"
 import { patchTaskBody, RELATION_TYPES } from "../tasks/schemas"
@@ -24,7 +25,7 @@ const relationBody = z.object({ type: z.enum(RELATION_TYPES), taskId: z.string()
 // like a PATCH ([] for nobody).
 const promoteBody = z.object({ assigneeIds: z.array(z.string().min(1)).max(100) })
 
-export function taskRoutes({ db }: Deps) {
+export function taskRoutes({ db, push }: Deps) {
   return (
     new Hono<AppEnv>()
       .use(requireUser(db))
@@ -39,15 +40,17 @@ export function taskRoutes({ db }: Deps) {
         const pr = patch.pullRequest
           ? await resolvePullRequest(db, task.workspaceId, patch.pullRequest)
           : undefined
-        await inTransaction(db, async (trx) => {
-          await updateTask(trx, c.var.user.id, task, patch)
+        const assigned = await inTransaction(db, async (trx) => {
+          const assigned = await updateTask(trx, c.var.user.id, task, patch)
           // Before linking, so unlinking a PR and linking it again leaves it linked.
           if (patch.unlinkPullRequestId) {
             await unlinkPullRequest(trx, task.id, patch.unlinkPullRequestId)
           }
           if (pr) await linkPullRequest(trx, task, pr, "manual", c.var.user.id)
           if (patch.released) await markReleased(trx, task, c.var.user.id)
+          return assigned
         })
+        push.later(() => taskAssignedNotification(db, task.id, assigned, c.var.user.id))
         // A PR linked after it merged may have reached the production branch already.
         if (pr?.details?.state === "merged") {
           await releaseIfArrived(db, task.workspaceId, pr, AbortSignal.timeout(RELEASE_CHECK_MS))
@@ -62,7 +65,9 @@ export function taskRoutes({ db }: Deps) {
       })
       .post("/:taskId/promote", validate("json", promoteBody), async (c) => {
         const { task } = await requireTask(db, c.var.user.id, c.req.param("taskId"))
-        await promoteSubtask(db, c.var.user.id, task, c.req.valid("json").assigneeIds)
+        const { assigneeIds } = c.req.valid("json")
+        const assigned = await promoteSubtask(db, c.var.user.id, task, assigneeIds)
+        push.later(() => taskAssignedNotification(db, task.id, assigned, c.var.user.id))
         return c.json({ task: await loadTaskDetail(db, task.id) })
       })
       .post("/:taskId/relationships", validate("json", relationBody), async (c) => {

@@ -438,4 +438,18 @@ export type Database = {
   chatMessageLinks: { messageId: string; url: string; position: number }
   chatLinkPreviews: ChatLinkPreviewTable
   chatAttachments: ChatAttachmentTable
+  // A browser's Web Push endpoint and the keys its payloads are encrypted with (ADR 0039).
+  pushSubscriptions: {
+    id: string
+    userId: string
+    // The browser session that saved it; it is deleted with that session.
+    sessionTokenHash: string
+    endpoint: string
+    p256dh: string
+    auth: string
+    createdAt: string
+    updatedAt: string
+  }
+  // The single VAPID key pair (id 1) that signs every push, base64url-encoded.
+  vapidKeys: { id: number; publicKey: string; privateKey: string; createdAt: string }
 }

@@ -260,7 +260,12 @@ export type ChatServerEvent =
   | { type: "pong" }
 
 // Client -> server events.
-export type ChatClientEvent = { type: "typing"; channelId: string } | { type: "ping" }
+export type ChatClientEvent =
+  | { type: "typing"; channelId: string }
+  | { type: "ping" }
+  // Sent on connect and whenever the tab gains or loses visibility and focus, or changes
+  // workspace (ADR 0039): the workspace shown while attentive, else null.
+  | { type: "attention"; workspaceId: string | null }
 
 // The close code the server sends while it shuts down for a deploy (RFC 6455 "Service Restart");
 // clients reconnect after it.

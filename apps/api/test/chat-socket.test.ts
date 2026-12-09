@@ -137,6 +137,32 @@ describe("chat socket", () => {
     await offline
   })
 
+  test("a tab says when it is visible and focused, which holds back push notifications", async () => {
+    const { t, ben, benId, workspaceId, server } = await setup()
+    const tab = await connect(server, ben.cookie)
+    const attention = async (shown: string | null) => {
+      tab.ws.send(JSON.stringify({ type: "attention", workspaceId: shown }))
+      // A ping's pong comes back after the attention event was handled.
+      tab.ws.send(JSON.stringify({ type: "ping" }))
+      tab.events.length = 0
+      await tab.next("pong")
+    }
+    const attentive = () => t.chat.hub.isAttentive(benId, workspaceId)
+    expect(attentive()).toBe(false)
+    await attention(workspaceId)
+    expect(attentive()).toBe(true)
+    // Looking at another workspace does not count for this one.
+    expect(t.chat.hub.isAttentive(benId, "other-workspace")).toBe(false)
+    await attention(null)
+    expect(attentive()).toBe(false)
+    await attention(workspaceId)
+    // Closing the tab forgets it.
+    tab.ws.close()
+    await tab.closed
+    await new Promise((r) => setTimeout(r, 20))
+    expect(attentive()).toBe(false)
+  })
+
   test("a read in one tab reaches the user's other tabs", async () => {
     const { ana, ben, channel, server } = await setup()
     await ana.call("POST", `/api/chat/channels/${channel.id}/messages`, { body: "x" })
@@ -216,6 +242,7 @@ describe("chat socket", () => {
         },
       },
       chat: t.chat,
+      push: t.push,
       // Postgres test runs share one pool between test files, so record the close instead.
       db: new Proxy(t.db, {
         get(target, prop) {

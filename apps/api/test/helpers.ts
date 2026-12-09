@@ -4,6 +4,7 @@ import { createChatRuntime } from "../src/chat/runtime"
 import type { FetchPreview } from "../src/chat/unfurl"
 import type { Config } from "../src/config"
 import { createDb, type Db, migrate } from "../src/db"
+import { createPushRuntime, type PushPayload, type PushTarget } from "../src/push/service"
 
 const baseConfig: Config = {
   nodeEnv: "test",
@@ -51,15 +52,30 @@ async function openDb(): Promise<Db> {
   return db
 }
 
-// Link previews never reach the network in tests: by default every link has none.
+export type SentPush = { endpoint: string; payload: PushPayload }
+
+// Link previews and pushes never reach the network in tests: by default every link has no
+// preview, and every push is recorded in `pushes` and answered with `pushStatus` (201).
 export async function createTestApp(
   overrides: Partial<Config> = {},
-  { preview = async () => null }: { preview?: FetchPreview } = {},
+  {
+    preview = async () => null,
+    pushStatus = () => 201,
+  }: { preview?: FetchPreview; pushStatus?: (target: PushTarget) => number } = {},
 ) {
   const db = await openDb()
   const config = { ...baseConfig, ...overrides }
   const chat = createChatRuntime({ db, preview })
-  return { app: createApp({ db, config, chat }), db, config, chat }
+  const pushes: SentPush[] = []
+  const push = createPushRuntime({
+    db,
+    config,
+    deliver: async (target, payload) => {
+      pushes.push({ endpoint: target.endpoint, payload })
+      return pushStatus(target)
+    },
+  })
+  return { app: createApp({ db, config, chat, push }), db, config, chat, push, pushes }
 }
 
 export type TestApp = Awaited<ReturnType<typeof createTestApp>>
