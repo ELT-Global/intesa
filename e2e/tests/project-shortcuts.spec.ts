@@ -25,6 +25,8 @@ async function openBoard(page: Page) {
   await createTaskViaApi(page, project.id, { title: "Nobody", assigneeIds: [] })
   await page.goto(`/w/${slug}/projects/${project.id}/board`)
   await expect(task(page, "Mine")).toBeVisible()
+  // The board ignores Shift+Arrow until it knows the members; the filter names "Me" once it does.
+  await expect(page.getByRole("button", { name: "Filter by assignee: Me" })).toBeVisible()
   return { slug, projectId: project.id }
 }
 
