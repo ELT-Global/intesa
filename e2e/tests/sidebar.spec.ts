@@ -24,19 +24,21 @@ test("the sidebar collapses and expands from the top bar button", async ({ page 
   await expect(nav(page)).toBeVisible()
 })
 
-test("the sidebar header button collapses it, makes it inert and keeps focus on the toggle", async ({
-  page,
-}) => {
+test("the sidebar's edge collapses it, makes it inert and expands it again", async ({ page }) => {
   await setup(page)
   const aside = page.locator("aside")
   await expect(aside).not.toHaveAttribute("inert", /.*/)
 
-  await page.getByRole("button", { name: "Collapse sidebar" }).click()
+  // The edge is mouse only and hidden from assistive tech, so find it by its tooltip.
+  await page.locator('button[title="Collapse sidebar ([)"]').click()
   await expect(nav(page)).toBeHidden()
   await expect(aside).toHaveAttribute("inert", "")
-  await expect(page.getByRole("button", { name: "Toggle sidebar" })).toBeFocused()
+  await expect(page.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
 
-  await page.keyboard.press("Enter")
+  await page.locator('button[title="Expand sidebar ([)"]').click()
   await expect(nav(page)).toBeVisible()
   await expect(aside).not.toHaveAttribute("inert", /.*/)
 })
