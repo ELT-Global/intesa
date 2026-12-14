@@ -324,3 +324,36 @@ export function applySuggestion(
   const next = `${before}${s.insert}${space}${after}`
   return { query: next, caret: before.length + s.insert.length + space.length }
 }
+
+/**
+ * Lifts the finished filters out of a query, for showing them as chips: `field:value` terms with
+ * a value that are followed by whitespace. The term at `caret` is still being written and stays.
+ * `rest` is the query without them, and `caret` is mapped into it.
+ */
+export function splitFilters(
+  query: string,
+  caret = -1,
+): { filters: string[]; rest: string; caret: number } {
+  const filters: string[] = []
+  let rest = ""
+  let from = 0
+  let mapped = caret
+  for (const t of parseTerms(query)) {
+    if (!t.field || t.value === "" || t.end >= query.length) continue
+    if (caret >= t.start && caret <= t.end) continue
+    // The term and the whitespace after it go, so `rest` keeps a single gap.
+    let to = t.end
+    while (to < query.length && /\s/.test(query[to] as string)) to++
+    filters.push(query.slice(t.start, t.end))
+    rest += query.slice(from, t.start)
+    if (caret >= to) mapped -= to - t.start
+    else if (caret > t.start) mapped = rest.length
+    from = to
+  }
+  rest += query.slice(from)
+  return { filters, rest, caret: caret < 0 ? -1 : mapped }
+}
+
+/** The query for some filters followed by free text, the inverse of `splitFilters`. */
+export const joinFilters = (filters: readonly string[], rest: string) =>
+  filters.map((f) => `${f} `).join("") + rest

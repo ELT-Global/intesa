@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { applySuggestion, compileSearch, parseTerms, type SearchableTask, suggest } from "../src"
+import {
+  applySuggestion,
+  compileSearch,
+  joinFilters,
+  parseTerms,
+  type SearchableTask,
+  splitFilters,
+  suggest,
+} from "../src"
 
 type TestTask = SearchableTask & { id: string }
 
@@ -289,5 +297,53 @@ describe("applySuggestion", () => {
       query: "priority:medium bug",
       caret: 16,
     })
+  })
+})
+
+describe("splitFilters", () => {
+  test("lifts finished filters and keeps free text", () => {
+    expect(splitFilters("priority:high fix tag:bug ")).toEqual({
+      filters: ["priority:high", "tag:bug"],
+      rest: "fix ",
+      caret: -1,
+    })
+  })
+
+  test("leaves a filter still being typed, an empty one and free text", () => {
+    expect(splitFilters("status: priority:hi").filters).toEqual([])
+    expect(splitFilters("status: priority:hi").rest).toBe("status: priority:hi")
+    expect(splitFilters("hello world ").filters).toEqual([])
+  })
+
+  test("keeps negation and quotes in the filter", () => {
+    expect(splitFilters('-priority:low assignee:"Olive Owner" x').filters).toEqual([
+      "-priority:low",
+      'assignee:"Olive Owner"',
+    ])
+  })
+
+  test("leaves the term at the caret and maps the caret", () => {
+    // Typing inside free text: the term under the caret is not finished.
+    expect(splitFilters("priority:h foo", 10)).toEqual({
+      filters: [],
+      rest: "priority:h foo",
+      caret: 10,
+    })
+    expect(splitFilters("foo priority:high bar", 21)).toEqual({
+      filters: ["priority:high"],
+      rest: "foo bar",
+      caret: 7,
+    })
+    expect(splitFilters("priority:high ", 14)).toEqual({
+      filters: ["priority:high"],
+      rest: "",
+      caret: 0,
+    })
+  })
+
+  test("joinFilters puts the filters back", () => {
+    const { filters, rest } = splitFilters("a priority:high b tag:ui ")
+    expect(joinFilters(filters, rest)).toBe("priority:high tag:ui a b ")
+    expect(splitFilters(joinFilters(filters, rest))).toEqual({ filters, rest, caret: -1 })
   })
 })

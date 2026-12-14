@@ -71,9 +71,16 @@ test("board search filters by free text, description and field prefixes", async 
   await expect(card(page, "Ship release")).toBeVisible()
   await expect(card(page, "Fix login bug")).toHaveCount(0)
 
+  // A finished filter becomes a chip, and the field keeps only the text.
   await search(page).fill("priority:medium ship")
   await expect(card(page, "Ship release")).toBeVisible()
   await expect(card(page, "Write spec")).toHaveCount(0)
+  await expect(search(page)).toHaveValue("ship")
+  const chip = page.getByRole("button", { name: "Remove filter priority: medium" })
+  await chip.click()
+  await expect(chip).toHaveCount(0)
+  await expect(search(page)).toHaveValue("ship")
+  await expect(card(page, "Fix login bug")).toHaveCount(0)
 
   await search(page).fill("-priority:medium")
   await expect(card(page, "Fix login bug")).toBeVisible()
@@ -105,14 +112,23 @@ test("search suggests fields and values", async ({ page }) => {
   await search(page).press("ArrowDown")
   await search(page).press("ArrowDown")
   await search(page).press("Enter")
-  await expect(search(page)).toHaveValue("priority:medium ")
+  // An accepted value becomes a chip.
+  await expect(search(page)).toHaveValue("")
+  await expect(page.getByRole("button", { name: "Remove filter priority: medium" })).toBeVisible()
   await expect(card(page, "Write spec")).toBeVisible()
   await expect(card(page, "Fix login bug")).toHaveCount(0)
 
-  // Tab accepts the first suggestion.
+  // Tab accepts the first suggestion, and chips stack.
   await search(page).fill("status:in")
   await search(page).press("Tab")
-  await expect(search(page)).toHaveValue("status:in_progress ")
+  await expect(search(page)).toHaveValue("")
+  await expect(page.getByRole("button", { name: "Remove filter status: in_progress" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Remove filter priority: medium" })).toBeVisible()
+
+  // Backspace in the empty field takes the last chip back to edit.
+  await search(page).press("Backspace")
+  await expect(search(page)).toHaveValue("status:in_progress")
+  await expect(page.getByRole("button", { name: /Remove filter status/ })).toHaveCount(0)
 
   // Escape closes the suggestions first, then clears and closes the field.
   await search(page).fill("sta")

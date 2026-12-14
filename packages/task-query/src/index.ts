@@ -35,9 +35,11 @@ export {
 export {
   applySuggestion,
   compileSearch,
+  joinFilters,
   normalise,
   parseTerms,
   SEARCH_FIELDS,
+  splitFilters,
   type SearchableTask,
   type SearchContext,
   type SearchField,
