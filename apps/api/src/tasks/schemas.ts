@@ -2,6 +2,8 @@ import { z } from "zod"
 
 export const STATUSES = ["backlog", "todo", "in_progress", "review", "complete"] as const
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const
+// T-shirt sizes, smallest first: a rough estimate of a task's effort.
+export const SIZES = ["xs", "s", "m", "l", "xl"] as const
 
 const MAX_CUSTOM_FIELDS = 50
 
@@ -13,11 +15,13 @@ export type FieldType = (typeof FIELD_TYPES)[number]
 export type RelationType = (typeof RELATION_TYPES)[number]
 export type Status = (typeof STATUSES)[number]
 export type Priority = (typeof PRIORITIES)[number]
+export type Size = (typeof SIZES)[number]
 
 const title = z.string().trim().min(1).max(200)
 const body = z.string().max(20000)
 const status = z.enum(STATUSES)
 const priority = z.enum(PRIORITIES)
+const size = z.enum(SIZES)
 const ids = z.array(z.string().min(1)).max(100)
 // Values by field id; each is checked against its field when the task is written.
 const customFields = z
@@ -49,6 +53,7 @@ export const createTaskBody = z.object({
   title,
   status: status.default("todo"),
   priority: priority.nullish(),
+  size: size.nullish(),
   dueAt: dueAt.nullish(),
   body: body.nullish(),
   parentTaskId: z.string().min(1).nullish(),
@@ -74,6 +79,7 @@ export const patchTaskBody = z.object({
   // Without it a task whose status changes goes to the top of the new column.
   placement: placement.optional(),
   priority: priority.nullable().optional(),
+  size: size.nullable().optional(),
   dueAt: dueAt.nullable().optional(),
   assigneeIds: ids.optional(),
   tagIds: ids.optional(),

@@ -19,7 +19,15 @@ import {
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog"
 import { meQuery, projectQuery } from "@/lib/queries"
 import { type TaskSummary, type UserRef, useDeleteTask, useUpdateTask } from "@/lib/tasks"
-import { NO_PRIORITY, PriorityOptions, priorityFromValue, StatusOptions } from "./properties"
+import {
+  NO_PRIORITY,
+  NO_SIZE,
+  PriorityOptions,
+  priorityFromValue,
+  SizeOptions,
+  StatusOptions,
+  sizeFromValue,
+} from "./properties"
 import { SignoffPicker } from "./signoff-picker"
 import { useTaskParam } from "./task-param"
 import { useStatusChange } from "./use-status-change"
@@ -180,6 +188,17 @@ function TaskMenuItems({
             onValueChange={(v) => patch({ priority: priorityFromValue(v) })}
           >
             <PriorityOptions Item={ContextMenuRadioItem} />
+          </ContextMenuRadioGroup>
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>Size</ContextMenuSubTrigger>
+        <ContextMenuSubContent>
+          <ContextMenuRadioGroup
+            value={task.size ?? NO_SIZE}
+            onValueChange={(v) => patch({ size: sizeFromValue(v) })}
+          >
+            <SizeOptions Item={ContextMenuRadioItem} />
           </ContextMenuRadioGroup>
         </ContextMenuSubContent>
       </ContextMenuSub>

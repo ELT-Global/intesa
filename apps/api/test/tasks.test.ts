@@ -23,6 +23,7 @@ describe("task creation", () => {
       title: "First",
       status: "todo",
       priority: null,
+      size: null,
       dueAt: null,
       body: null,
       parentTaskId: null,
@@ -80,7 +81,7 @@ describe("task creation", () => {
     expect((await create()).number).toBe(1)
   })
 
-  test("accepts an initial status, priority, due date, body, assignees and tags", async () => {
+  test("accepts an initial status, priority, size, due date, body, assignees and tags", async () => {
     const { t, owner, workspaceId, project } = await setup()
     const me = await userId(t, "owner@example.com")
     const tag = await addTag(t, workspaceId, "bug")
@@ -88,6 +89,7 @@ describe("task creation", () => {
       title: "Full",
       status: "in_progress",
       priority: "high",
+      size: "xl",
       dueAt: "2026-12-31",
       body: "Details",
       assigneeIds: [me],
@@ -96,6 +98,7 @@ describe("task creation", () => {
     expect(res.body.task).toMatchObject({
       status: "in_progress",
       priority: "high",
+      size: "xl",
       dueAt: "2026-12-31",
       assignees: [{ id: me, name: "owner" }],
       tags: [{ id: tag, name: "bug", color: "blue" }],
@@ -108,6 +111,7 @@ describe("task creation", () => {
     ["empty title", { title: "" }],
     ["bad status", { title: "x", status: "doing" }],
     ["bad priority", { title: "x", priority: "critical" }],
+    ["bad size", { title: "x", size: "xxl" }],
     ["bad date", { title: "x", dueAt: "12/31/2026" }],
     ["impossible date", { title: "x", dueAt: "2026-02-31" }],
     ["unknown parent", { title: "x", parentTaskId: "nope" }],
@@ -186,21 +190,34 @@ describe("task list", () => {
 describe("updating tasks", () => {
   test("PATCH changes scalar fields and null clears the optional ones", async () => {
     const { owner, create } = await setup()
-    const task = await create({ title: "Old", priority: "low", dueAt: "2026-01-01", body: "b" })
+    const task = await create({
+      title: "Old",
+      priority: "low",
+      size: "s",
+      dueAt: "2026-01-01",
+      body: "b",
+    })
     const res = await owner.call("PATCH", `/api/tasks/${task.id}`, {
       title: " New ",
       priority: "urgent",
+      size: "l",
       dueAt: "2027-02-03",
     })
     expect(res.status).toBe(200)
-    expect(res.body.task).toMatchObject({ title: "New", priority: "urgent", dueAt: "2027-02-03" })
+    expect(res.body.task).toMatchObject({
+      title: "New",
+      priority: "urgent",
+      size: "l",
+      dueAt: "2027-02-03",
+    })
 
     const cleared = await owner.call("PATCH", `/api/tasks/${task.id}`, {
       priority: null,
+      size: null,
       dueAt: null,
       body: null,
     })
-    expect(cleared.body.task).toMatchObject({ priority: null, dueAt: null })
+    expect(cleared.body.task).toMatchObject({ priority: null, size: null, dueAt: null })
     expect((await owner.call("GET", `/api/tasks/${task.id}`)).body.task.body).toBeNull()
   })
 
@@ -264,6 +281,7 @@ describe("updating tasks", () => {
     ["bad date format", { dueAt: "tomorrow" }],
     ["impossible date", { dueAt: "2026-13-01" }],
     ["bad priority", { priority: "someday" }],
+    ["bad size", { size: "huge" }],
     ["unknown assignee", { assigneeIds: ["ghost"] }],
     ["unknown tag", { tagIds: ["ghost"] }],
   ])("rejects %s", async (_l, payload) => {

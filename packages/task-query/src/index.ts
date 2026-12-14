@@ -11,10 +11,13 @@ export { isInPlace, type Placement, placeTask } from "./board"
 export {
   PRIORITY_LABELS,
   PRIORITY_RANK,
+  SIZE_LABELS,
   STATUS_LABELS,
   TASK_PRIORITIES,
+  TASK_SIZES,
   TASK_STATUSES,
   type TaskPriority,
+  type TaskSize,
   type TaskStatus,
 } from "./constants"
 export {

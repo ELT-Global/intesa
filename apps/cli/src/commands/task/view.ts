@@ -1,4 +1,4 @@
-import { PRIORITY_LABELS, relativeTime, STATUS_LABELS } from "@intesa/task-query"
+import { PRIORITY_LABELS, relativeTime, SIZE_LABELS, STATUS_LABELS } from "@intesa/task-query"
 import { z } from "zod"
 import { webLinks } from "../../client/links"
 import { resolver } from "../../client/resolve"
@@ -63,6 +63,7 @@ async function format(ctx: Ctx, task: View, raw: boolean) {
           : PRIORITY_LABELS[task.priority]
         : "",
     ],
+    ["Size", task.size ? SIZE_LABELS[task.size] : ""],
     ["Due", task.dueAt ? (tty ? dueText(task.dueAt, task.status, style) : task.dueAt) : ""],
     ["Assignees", task.assignees.map((a) => a.name).join(", ")],
     ["Tags", task.tags.map((g) => g.name).join(", ")],

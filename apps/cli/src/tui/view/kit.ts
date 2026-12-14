@@ -32,6 +32,8 @@ export const THEME = {
     review: "#bc8cff",
     complete: "#3fb950",
   } as Record<TaskStatus, string>,
+  // A T-shirt size on a card, apart from the muted details beside it.
+  size: "#d2a8ff",
   // Amber for medium and high, as on the web.
   priority: { urgent: "#f85149", high: "#e3b341", medium: "#e3b341", low: "#8b949e" },
   // The `type(scope):` that opens a conventional commit style title.

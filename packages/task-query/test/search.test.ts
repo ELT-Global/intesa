@@ -122,6 +122,20 @@ describe("compileSearch", () => {
     expect(run("priority:none", [spec, task({ title: "Unranked" })])).toEqual(["Unranked"])
   })
 
+  test("size matches exactly, so s is not xs, and none finds unsized tasks", () => {
+    const small = task({ title: "Small", size: "s" })
+    const tiny = task({ title: "Tiny", size: "xs" })
+    const unsized = task({ title: "Unsized" })
+    expect(run("size:s", [small, tiny, unsized])).toEqual(["Small"])
+    expect(run("size:XS,s", [small, tiny, unsized])).toEqual(["Small", "Tiny"])
+    expect(run("size:none", [small, tiny, unsized, task({ title: "Null", size: null })])).toEqual([
+      "Unsized",
+      "Null",
+    ])
+    expect(run("-size:xs has:size", [small, tiny, unsized])).toEqual(["Small"])
+    expect(run("no:size", [small, unsized])).toEqual(["Unsized"])
+  })
+
   test("assignee matches names, me and unassigned", () => {
     const mine = task({ title: "Mine", assignees: [olive] })
     const bobs = task({ title: "Bobs", assignees: [bob] })
@@ -211,6 +225,7 @@ describe("suggest", () => {
     expect(labels("")).toEqual([
       "status:",
       "priority:",
+      "size:",
       "assignee:",
       "tag:",
       "due:",
@@ -235,6 +250,7 @@ describe("suggest", () => {
     expect(labels("priority:")).toEqual(["low", "medium", "high", "urgent", "none"])
     expect(labels("priority:m")).toEqual(["medium"])
     expect(labels("status:in")).toEqual(["in_progress"])
+    expect(labels("size:")).toEqual(["xs", "s", "m", "l", "xl", "none"])
   })
 
   test("people and tags come from the tasks, once each", () => {

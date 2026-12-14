@@ -5,8 +5,10 @@ import {
   formatDay,
   type IntentHue,
   PRIORITY_LABELS,
+  SIZE_LABELS,
   STATUS_LABELS,
   type TaskPriority,
+  type TaskSize,
   type TaskStatus,
   titleIntent,
 } from "@intesa/task-query"
@@ -18,6 +20,7 @@ export type LineTask = {
   title: string
   status: TaskStatus
   priority: TaskPriority | null
+  size?: TaskSize | null
   dueAt: string | null
   assignees: readonly { name: string }[]
   tags: readonly { name: string }[]
@@ -110,6 +113,9 @@ export const priorityText = (priority: TaskPriority, style: LineStyle) =>
     `${glyphs(style).priority[priority]} ${PRIORITY_LABELS[priority]}`,
   )
 
+export const sizeText = (size: TaskSize, style: LineStyle) =>
+  `${paint(style, "gray", "size")} ${SIZE_LABELS[size]}`
+
 // "due today", "due in 3d", "overdue 2d": relative while it is close, a date further out.
 export function dueText(dueAt: string, status: TaskStatus, style: LineStyle, now = new Date()) {
   const days = daysUntil(dueAt, now)
@@ -135,7 +141,7 @@ export function dueText(dueAt: string, status: TaskStatus, style: LineStyle, now
 export const handle = (name: string) => `@${(name.split(/\s+/)[0] ?? name).toLowerCase()}`
 
 // One line per task, like a board card:
-// WEB-12  ◐ In progress  Fix login redirect  ↑ High  @alan @mei  #auth  due in 2d  ☐ 1/3
+// WEB-12  ◐ In progress  Fix login redirect  ↑ High  size M  @alan @mei  #auth  due in 2d  ☐ 1/3
 export function formatTaskLines(tasks: readonly LineTask[], style: LineStyle): string {
   const width = (text: string) => Bun.stringWidth(text)
   const keyWidth = Math.max(0, ...tasks.map((t) => width(t.key)))
@@ -143,6 +149,7 @@ export function formatTaskLines(tasks: readonly LineTask[], style: LineStyle): s
   const metas = tasks.map((t) =>
     [
       t.priority ? priorityText(t.priority, style) : "",
+      t.size ? sizeText(t.size, style) : "",
       t.assignees.map((a) => paint(style, "cyan", handle(a.name))).join(" "),
       t.tags.map((g) => paint(style, "blue", `#${g.name}`)).join(" "),
       t.dueAt ? dueText(t.dueAt, t.status, style) : "",

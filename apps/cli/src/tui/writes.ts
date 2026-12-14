@@ -51,7 +51,7 @@ export function createWrites(core: Core, settled: () => void) {
   /** Applies `patch` at once, sends it, and puts things back if the server says no. */
   function update(task: Task, patch: TaskPatch, view: Changes = {}): Promise<boolean> {
     const changes: Changes = { ...view }
-    for (const k of ["title", "body", "status", "priority", "dueAt"] as const) {
+    for (const k of ["title", "body", "status", "priority", "size", "dueAt"] as const) {
       if (patch[k] !== undefined) Object.assign(changes, { [k]: patch[k] })
     }
     const { list, undo } = applyChanges(get().tasks, task.id, changes, patch.placement)
@@ -285,6 +285,7 @@ export function createWrites(core: Core, settled: () => void) {
       body: null,
       status: "todo",
       priority: null,
+      size: null,
       dueAt: null,
       parentTaskId: parent.id,
       assignees: [],

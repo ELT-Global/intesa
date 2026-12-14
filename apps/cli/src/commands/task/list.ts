@@ -1,4 +1,4 @@
-import { isRealDate, PRIORITIES, STATUSES } from "@intesa/api/schemas"
+import { isRealDate, PRIORITIES, SIZES, STATUSES } from "@intesa/api/schemas"
 import { compileSearch, normalise, PRIORITY_RANK, parseTerms } from "@intesa/task-query"
 import { z } from "zod"
 import { people, tagNames, taskKeys } from "../../client/candidates"
@@ -33,6 +33,7 @@ type Flags = {
   assignee?: string[]
   tag?: string[]
   priority?: string[]
+  size?: string[]
   due?: string
   query?: string
   includeComplete: boolean
@@ -56,6 +57,7 @@ export function compileQuery(flags: Flags) {
     ),
     term("tag", splitList(flags.tag)),
     term("priority", checked("priority", splitList(flags.priority), [...PRIORITIES, "none"])),
+    term("size", checked("size", splitList(flags.size), [...SIZES, "none"])),
     term("due", due),
     flags.query ?? "",
   ]
@@ -119,10 +121,10 @@ export const list = defineCommand({
     "--mine lists the tasks assigned to you in every project, subtasks included, and\n" +
     "--parent lists a task's subtasks.\n\n" +
     "Filtering uses the web search syntax: -Q takes a query as typed in the search box\n" +
-    '(free text, "phrases", status:a,b, assignee:me, tag:x, priority:none, due:soon, has:due,\n' +
-    "no:tag, tested:no, reviewed:me, -negation) and the filter flags add the same terms. -a\n" +
-    "and -t name people and tags exactly, as `task create` does. Completed tasks are hidden unless\n" +
-    "--include-complete is given or a status is named.",
+    '(free text, "phrases", status:a,b, assignee:me, tag:x, priority:none, size:m,l, due:soon,\n' +
+    "has:due, no:size, tested:no, reviewed:me, -negation) and the filter flags add the same\n" +
+    "terms. -a and -t name people and tags exactly, as `task create` does. Completed tasks are\n" +
+    "hidden unless --include-complete is given or a status is named.",
   flags: z.object({
     mine: z
       .boolean()
@@ -158,6 +160,13 @@ export const list = defineCommand({
       .meta({
         placeholder: "priority",
         description: `Only these priorities (${PRIORITIES.join(", ")}, none)`,
+      }),
+    size: z
+      .array(z.string())
+      .optional()
+      .meta({
+        placeholder: "size",
+        description: `Only these T-shirt sizes (${SIZES.join(", ")}, none)`,
       }),
     due: z.string().optional().meta({
       placeholder: "when",

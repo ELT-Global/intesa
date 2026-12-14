@@ -43,6 +43,7 @@ test("c opens a composer with a borderless focused title and the full property r
   ).toBeVisible()
   await expect(dialog.getByRole("button", { name: "Change status" })).toContainText("Todo")
   await expect(dialog.getByRole("button", { name: "Change priority" })).toContainText("No priority")
+  await expect(dialog.getByRole("button", { name: "Change size" })).toContainText("No size")
   await expect(dialog.getByRole("button", { name: "Change assignees" })).toContainText("Ada")
   await expect(dialog.getByLabel("Due date", { exact: true })).toBeVisible()
   await expect(dialog.getByRole("button", { name: "Add tag" })).toBeVisible()
@@ -62,6 +63,7 @@ test("a card's context menu lists its actions in order and Escape closes it", as
     "Open",
     "Status",
     "Priority",
+    "Size",
     "Assign to me",
     "Mark as tested…",
     "Mark as reviewed…",

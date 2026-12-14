@@ -49,6 +49,7 @@ async function seed() {
     title: "Fix login redirect",
     body: "Old notes.\n",
     priority: "high",
+    size: "s",
     dueAt: "2030-01-02",
     assigneeIds: [w.me],
     tagIds: [auth],
@@ -81,6 +82,7 @@ describe("task edit in the editor", () => {
         "title: Fix login redirect",
         "status: todo",
         "priority: high",
+        "size: s",
         "due: 2030-01-02",
         "assignees: [@me]",
         "tags: [auth]",
@@ -166,6 +168,7 @@ describe("task edit in the editor", () => {
     const task = await seed()
     const r = await edit(task.key, [
       ["priority: high", "priority:"],
+      ["size: s", "size: xl"],
       ["due: 2030-01-02", "due: none"],
       ["assignees: [@me]", "assignees: [Mei Member]"],
       ["Estimate: null", "Estimate: 5"],
@@ -173,7 +176,7 @@ describe("task edit in the editor", () => {
     expect(r.exitCode, r.stderr).toBe(0)
     expect(patches(r.stderr)).toHaveLength(1)
     const saved = await w.getTask(task.id)
-    expect(saved).toMatchObject({ priority: null, dueAt: null, status: "todo" })
+    expect(saved).toMatchObject({ priority: null, size: "xl", dueAt: null, status: "todo" })
     expect(saved.assignees.map((a: { id: string }) => a.id)).toEqual([mei.id])
     expect(saved.customFields).toEqual({ [estimateId]: 5 })
   })

@@ -94,6 +94,7 @@ export type TaskTable = {
   body: string | null
   status: string
   priority: string | null
+  size: string | null
   dueAt: string | null
   // Fractional-index key ordering the task within its board column; see tasks/order.ts.
   position: string

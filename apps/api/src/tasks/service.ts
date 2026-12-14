@@ -10,7 +10,7 @@ import type { Role } from "../workspaces/membership"
 import { applyCustomFields, loadCustomFieldValues } from "./custom-fields"
 import { byBoardOrder, positionFor } from "./order"
 import { loadBlockers, loadRelationships } from "./relationships"
-import type { CreateTaskInput, PatchTaskInput, Priority, Status } from "./schemas"
+import type { CreateTaskInput, PatchTaskInput, Priority, Size, Status } from "./schemas"
 
 export type TaskRow = Selectable<TaskTable>
 
@@ -47,6 +47,8 @@ export type TaskSummary = {
   body: string | null
   status: Status
   priority: Priority | null
+  /** T-shirt size; null while unsized. */
+  size: Size | null
   dueAt: string | null
   parentTaskId: string | null
   assignees: UserRef[]
@@ -157,6 +159,7 @@ async function summarise(db: Db, scope: TaskScope): Promise<TaskSummary[]> {
         "tasks.body",
         "tasks.status",
         "tasks.priority",
+        "tasks.size",
         "tasks.dueAt",
         "tasks.parentTaskId",
         "tasks.position",
@@ -253,6 +256,7 @@ async function summarise(db: Db, scope: TaskScope): Promise<TaskSummary[]> {
       body: t.body,
       status: t.status as Status,
       priority: t.priority as Priority | null,
+      size: t.size as Size | null,
       dueAt: t.dueAt,
       parentTaskId: t.parentTaskId,
       assignees: (assigneesByTask.get(t.id) ?? []).map((a) => ({
@@ -626,6 +630,7 @@ export async function createTask(
         body: input.body ?? null,
         status: input.status,
         priority: input.priority ?? null,
+        size: input.size ?? null,
         dueAt: input.dueAt ?? null,
         position,
         reviewedBy: input.reviewedById ?? null,
@@ -699,6 +704,7 @@ export async function updateTask(
       ...(patch.title !== undefined && { title: patch.title }),
       ...(patch.body !== undefined && { body: patch.body }),
       ...(patch.priority !== undefined && { priority: patch.priority }),
+      ...(patch.size !== undefined && { size: patch.size }),
       ...(patch.dueAt !== undefined && { dueAt: patch.dueAt }),
       ...(patch.reviewedById !== undefined && {
         reviewedBy: patch.reviewedById,

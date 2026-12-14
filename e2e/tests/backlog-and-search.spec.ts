@@ -14,8 +14,14 @@ async function setup(page: Page) {
     expect(res.status()).toBe(201)
   }
   await make({ title: "Sketch ideas", status: "backlog", priority: "low" })
-  await make({ title: "Write spec", status: "todo", priority: "medium", body: "Cover the API" })
-  await make({ title: "Ship release", status: "todo", priority: "medium" })
+  await make({
+    title: "Write spec",
+    status: "todo",
+    priority: "medium",
+    size: "m",
+    body: "Cover the API",
+  })
+  await make({ title: "Ship release", status: "todo", priority: "medium", size: "xl" })
   await make({ title: "Fix login bug", status: "review", priority: "urgent" })
   return `/w/${slug}/projects/${project.id}`
 }
@@ -157,4 +163,23 @@ test("table search filters rows and says when nothing matches", async ({ page })
   await page.getByRole("button", { name: "Clear search" }).click()
   await expect(page.getByRole("button", { name: "Search tasks" })).toBeVisible()
   await expect(table.getByText("Write spec")).toBeVisible()
+})
+
+test("cards show their T-shirt size, and search filters by it", async ({ page }) => {
+  const url = await setup(page)
+  await page.goto(`${url}/board`)
+  await expect(card(page, "Write spec")).toContainText("Size M")
+  await expect(card(page, "Ship release")).toContainText("Size XL")
+  await expect(card(page, "Fix login bug")).not.toContainText("Size")
+
+  await page.getByRole("button", { name: "Search tasks" }).click()
+  await search(page).fill("size:xl ")
+  await expect(card(page, "Ship release")).toBeVisible()
+  await expect(card(page, "Write spec")).toHaveCount(0)
+  await page.getByRole("button", { name: "Remove filter size: xl" }).click()
+
+  await search(page).fill("size:none")
+  await expect(card(page, "Fix login bug")).toBeVisible()
+  await expect(card(page, "Write spec")).toHaveCount(0)
+  await expect(card(page, "Ship release")).toHaveCount(0)
 })

@@ -1,4 +1,11 @@
-import { TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskStatus } from "./constants"
+import {
+  TASK_PRIORITIES,
+  TASK_SIZES,
+  TASK_STATUSES,
+  type TaskPriority,
+  type TaskSize,
+  type TaskStatus,
+} from "./constants"
 import { dayFromToday, dueState } from "./dates"
 
 /** What the search reads from a task. Both the web's and the CLI's task objects satisfy it. */
@@ -8,6 +15,8 @@ export type SearchableTask = {
   body?: string | null
   status: TaskStatus
   priority: TaskPriority | null
+  /** Absent counts as unsized. */
+  size?: TaskSize | null
   dueAt: string | null
   subtaskCount: number
   assignees: readonly { id: string; name: string }[]
@@ -23,7 +32,7 @@ export type SearchableTask = {
  *   - `text`              free text, matched against the key, title and description
  *   - `"two words"`       free text containing spaces
  *   - `field:value`       a filter, e.g. `priority:medium`, `status:in_progress`, `assignee:me`,
- *                         `tested:no`, `reviewed:me`
+ *                         `size:xl`, `tested:no`, `reviewed:me`
  *   - `field:a,b`         any of several values
  *   - `-field:value`      negated filter (`-text` negates free text)
  *
@@ -34,19 +43,20 @@ export type SearchableTask = {
 export const SEARCH_FIELDS = [
   { name: "status", hint: "Backlog, todo, in_progress, review, complete" },
   { name: "priority", hint: "Low, medium, high, urgent, none" },
+  { name: "size", hint: "XS, S, M, L, XL, none" },
   { name: "assignee", hint: "A person, me or unassigned" },
   { name: "tag", hint: "A tag name" },
   { name: "due", hint: "Overdue, soon, today, none or a date" },
   { name: "tested", hint: "Yes, no, me or a person" },
   { name: "reviewed", hint: "Yes, no, me or a person" },
-  { name: "has", hint: "due, assignee, tag, priority, subtasks, description" },
-  { name: "no", hint: "due, assignee, tag, priority, subtasks, description" },
+  { name: "has", hint: "due, assignee, tag, priority, size, subtasks, description" },
+  { name: "no", hint: "due, assignee, tag, priority, size, subtasks, description" },
 ] as const
 
 export type SearchField = (typeof SEARCH_FIELDS)[number]["name"]
 
 const FIELD_NAMES: ReadonlySet<string> = new Set(SEARCH_FIELDS.map((f) => f.name))
-const HAS_VALUES = ["due", "assignee", "tag", "priority", "subtasks", "description"] as const
+const HAS_VALUES = ["due", "assignee", "tag", "priority", "size", "subtasks", "description"] as const
 const DUE_VALUES = ["overdue", "soon", "today", "none"] as const
 const SIGNOFF_VALUES = ["yes", "no", "me"] as const
 
@@ -128,6 +138,9 @@ function matchesValue(task: SearchableTask, field: SearchField, value: string, c
       return normalise(task.status).startsWith(normalise(value))
     case "priority":
       return value === "none" ? task.priority === null : task.priority?.startsWith(value) === true
+    case "size":
+      // Exact, as sizes prefix one another (`s`, `xs`).
+      return value === "none" ? !task.size : task.size === value
     case "assignee":
       if (value === "unassigned" || value === "none") return task.assignees.length === 0
       if (value === "me") return !!ctx.meId && task.assignees.some((a) => a.id === ctx.meId)
@@ -175,6 +188,8 @@ function hasProperty(task: SearchableTask, what: string) {
       return task.tags.length > 0
     case "priority":
       return task.priority !== null
+    case "size":
+      return !!task.size
     case "subtasks":
       return task.subtaskCount > 0
     case "description":
@@ -245,6 +260,8 @@ function valueCandidates(
       return [...TASK_STATUSES]
     case "priority":
       return [...TASK_PRIORITIES, "none"]
+    case "size":
+      return [...TASK_SIZES, "none"]
     case "due":
       return [...DUE_VALUES]
     case "has":

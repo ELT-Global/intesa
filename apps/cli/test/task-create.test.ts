@@ -56,6 +56,8 @@ describe("task create", () => {
       "in_progress",
       "--priority",
       "high",
+      "--size",
+      "L",
       "--due",
       "2030-02-03",
       "-a",
@@ -87,6 +89,7 @@ describe("task create", () => {
       body: "Body **md**",
       status: "in_progress",
       priority: "high",
+      size: "l",
       dueAt: "2030-02-03",
       parentTaskId: null,
     })
@@ -107,7 +110,13 @@ describe("task create", () => {
     const key = r.stdout.split("\t")[0] ?? ""
     expect(key).toMatch(/^WEB-\d+$/)
     const task = (await w.box.run(["task", "view", key, "--json"])).json()
-    expect(task).toMatchObject({ title: "Plain", status: "todo", priority: null, assignees: [] })
+    expect(task).toMatchObject({
+      title: "Plain",
+      status: "todo",
+      priority: null,
+      size: null,
+      assignees: [],
+    })
   })
 
   test("-F reads the body from a file or stdin", async () => {
@@ -311,7 +320,7 @@ describe("task edit", () => {
     expect(names(again.tags)).toEqual(["bug"])
   })
 
-  test("title, body, priority and due; --no-priority and --no-due clear them", async () => {
+  test("title, body, priority, size and due; --no-priority, --no-size and --no-due clear them", async () => {
     const task = await w.addTask({ title: "Old", priority: "low", dueAt: "2030-01-01" })
     const r = await w.box.run([
       "task",
@@ -323,14 +332,23 @@ describe("task edit", () => {
       "Text",
       "--priority",
       "urgent",
+      "--size",
+      "xs",
       "--json",
     ])
     expect(r.exitCode).toBe(0)
-    expect(r.json()).toMatchObject({ key: task.key, title: "New", priority: "urgent" })
+    expect(r.json()).toMatchObject({ key: task.key, title: "New", priority: "urgent", size: "xs" })
     expect((await w.getTask(task.id)).body).toBe("Text")
 
-    await w.box.run(["task", "edit", task.key, "--no-priority", "--no-due"])
-    expect(await w.getTask(task.id)).toMatchObject({ priority: null, dueAt: null, title: "New" })
+    await w.box.run(["task", "edit", task.key, "--no-priority", "--no-size", "--no-due"])
+    expect(await w.getTask(task.id)).toMatchObject({
+      priority: null,
+      size: null,
+      dueAt: null,
+      title: "New",
+    })
+    const bad = await w.box.run(["task", "edit", task.key, "--size", "huge"])
+    expect(bad.exitCode).toBe(2)
   })
 
   test("--field sets and --clear-field clears custom field values", async () => {

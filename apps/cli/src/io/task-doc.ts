@@ -1,4 +1,12 @@
-import { isRealDate, PRIORITIES, type Priority, STATUSES, type Status } from "@intesa/api/schemas"
+import {
+  isRealDate,
+  PRIORITIES,
+  type Priority,
+  SIZES,
+  STATUSES,
+  type Size,
+  type Status,
+} from "@intesa/api/schemas"
 import { normalise } from "@intesa/task-query"
 import { usageError } from "../output/errors"
 
@@ -9,6 +17,7 @@ import { usageError } from "../output/errors"
 //   title: Fix login redirect
 //   status: in_progress
 //   priority: high
+//   size: m
 //   due: 2026-10-15
 //   assignees: [Mei Chen, @me]
 //   tags: [auth, bug]
@@ -31,6 +40,7 @@ export type TaskDoc = {
   title?: string
   status?: Status
   priority?: Priority | null
+  size?: Size | null
   due?: string | null
   assignees?: string[]
   tags?: string[]
@@ -47,6 +57,7 @@ type DocTask = {
   body: string | null
   status: Status
   priority: Priority | null
+  size?: Size | null
   dueAt: string | null
   assignees: readonly { id: string; name: string }[]
   tags: readonly { name: string }[]
@@ -68,6 +79,7 @@ const KEYS = [
   "title",
   "status",
   "priority",
+  "size",
   "due",
   "assignees",
   "tags",
@@ -97,6 +109,7 @@ export function formatTaskDoc(doc: TaskDoc): string {
   if (doc.title !== undefined) put("title", scalar(doc.title))
   if (doc.status !== undefined) put("status", doc.status)
   if (doc.priority !== undefined) put("priority", doc.priority ?? "")
+  if (doc.size !== undefined) put("size", doc.size ?? "")
   if (doc.due !== undefined) put("due", doc.due ?? "")
   if (doc.assignees !== undefined) put("assignees", list(doc.assignees))
   if (doc.tags !== undefined) put("tags", list(doc.tags))
@@ -127,6 +140,7 @@ export function toTaskDoc(task: DocTask, names: DocNames = {}): string {
     title: task.title,
     status: task.status,
     priority: task.priority,
+    size: task.size ?? null,
     due: task.dueAt,
     assignees: task.assignees.map(person),
     tags: task.tags.map((t) => t.name),
@@ -236,7 +250,7 @@ type Value = Scalar | Scalar[] | Record<string, Scalar>
 
 // Values that never contain " #", so one starts a comment after them. A plain title is taken
 // as typed, since titles often carry issue numbers.
-const COMMENTED: readonly Key[] = ["status", "priority", "due"]
+const COMMENTED: readonly Key[] = ["status", "priority", "size", "due"]
 
 function parseValue(key: Key, text: string): Value {
   const t = text.trim()
@@ -291,6 +305,12 @@ function setKey(doc: TaskDoc, key: Key, value: Value) {
         priority === null || priority.toLowerCase() === "none"
           ? null
           : (oneOf(priority, PRIORITIES, "priority") as Priority)
+      return
+    }
+    case "size": {
+      const size = asText(key, value)
+      doc.size =
+        size === null || size.toLowerCase() === "none" ? null : (oneOf(size, SIZES, "size") as Size)
       return
     }
     case "due": {
@@ -372,6 +392,7 @@ export function diffTaskDoc(before: TaskDoc, after: TaskDoc): Partial<TaskDoc> {
   if (after.priority !== undefined && after.priority !== before.priority) {
     change.priority = after.priority
   }
+  if (after.size !== undefined && after.size !== before.size) change.size = after.size
   if (after.due !== undefined && after.due !== before.due) change.due = after.due
   if (after.assignees !== undefined && !sameSet(after.assignees, before.assignees ?? [])) {
     change.assignees = after.assignees

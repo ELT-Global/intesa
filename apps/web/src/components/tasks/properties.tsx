@@ -3,10 +3,13 @@ import {
   dueState,
   formatDay,
   PRIORITY_LABELS,
+  SIZE_LABELS,
   STATUS_LABELS,
   TASK_PRIORITIES,
+  TASK_SIZES,
   TASK_STATUSES,
   type TaskPriority,
+  type TaskSize,
   type TaskStatus,
 } from "@intesa/task-query"
 import {
@@ -21,6 +24,7 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
   Minus,
+  Shirt,
   X,
 } from "lucide-react"
 import { type ComponentType, type ReactNode, useEffect, useState } from "react"
@@ -93,6 +97,21 @@ export function PriorityChip({ priority }: { priority: TaskPriority }) {
     <Chip>
       <PriorityIcon priority={priority} className="size-3" />
       {PRIORITY_LABELS[priority]}
+    </Chip>
+  )
+}
+
+export function SizeIcon({ className }: { className?: string }) {
+  return <Shirt aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground", className)} />
+}
+
+/** The T-shirt size, such as "M", on a card. */
+export function SizeChip({ size }: { size: TaskSize }) {
+  return (
+    <Chip title={`Size ${SIZE_LABELS[size]}`}>
+      <SizeIcon className="size-3 text-current" />
+      <span className="sr-only">Size </span>
+      {SIZE_LABELS[size]}
     </Chip>
   )
 }
@@ -321,6 +340,51 @@ export function PriorityPicker({
           onValueChange={(v) => onChange(priorityFromValue(v))}
         >
           <PriorityOptions Item={DropdownMenuRadioItem} />
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export const NO_SIZE = "none"
+export const sizeFromValue = (v: string) => (v === NO_SIZE ? null : (v as TaskSize))
+
+/** "No size" plus one radio item per size, smallest first, for use inside a menu's radio group. */
+export function SizeOptions({ Item }: { Item: RadioItem }) {
+  return (
+    <>
+      <Item value={NO_SIZE}>
+        <SizeIcon className="size-4" />
+        No size
+      </Item>
+      {TASK_SIZES.map((s) => (
+        <Item key={s} value={s}>
+          <SizeIcon className="size-4" />
+          {SIZE_LABELS[s]}
+        </Item>
+      ))}
+    </>
+  )
+}
+
+export function SizePicker({
+  value,
+  onChange,
+}: {
+  value: TaskSize | null
+  onChange: (size: TaskSize | null) => void
+}) {
+  return (
+    <DropdownMenu>
+      <PickerButton label="Change size" icon={<SizeIcon />}>
+        {value ? `Size ${SIZE_LABELS[value]}` : "No size"}
+      </PickerButton>
+      <DropdownMenuContent align="start">
+        <DropdownMenuRadioGroup
+          value={value ?? NO_SIZE}
+          onValueChange={(v) => onChange(sizeFromValue(v))}
+        >
+          <SizeOptions Item={DropdownMenuRadioItem} />
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

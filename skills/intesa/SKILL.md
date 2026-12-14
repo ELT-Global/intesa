@@ -8,7 +8,7 @@ metadata:
 
 # intesa
 
-`intesa` is the command-line client for Intesa, a project and task tracker. Every command acts as the signed-in user through the Intesa API. Tasks are named by key (`WEB-12`: project key, then number). Statuses are `backlog`, `todo`, `in_progress`, `review` and `complete`; priorities are `low`, `medium`, `high` and `urgent`.
+`intesa` is the command-line client for Intesa, a project and task tracker. Every command acts as the signed-in user through the Intesa API. Tasks are named by key (`WEB-12`: project key, then number). Statuses are `backlog`, `todo`, `in_progress`, `review` and `complete`; priorities are `low`, `medium`, `high` and `urgent`; the optional T-shirt size is `xs`, `s`, `m`, `l` or `xl`.
 
 ## Install
 
@@ -54,7 +54,7 @@ On failure the exit code says what kind; `error.code` in the JSON is the exact r
 
 ## Searching with -Q
 
-`intesa task list -Q QUERY` takes the web app's search syntax. Terms are separated by spaces and all must match: free text (matched against key, title and description), `"two words"`, `field:value`, `field:a,b` (any of), and `-` in front to negate. Fields: `status`, `priority` (`none` for unset), `assignee` (a name, `me` or `unassigned`), `tag`, `due` (`overdue`, `soon`, `today`, `none` or YYYY-MM-DD), `has:` and `no:` (`due`, `assignee`, `tag`, `priority`, `subtasks`, `description`). The flags `-s`, `-a`, `-t`, `--priority` and `--due` add the same terms. Completed tasks are hidden unless `--include-complete` or a `status:` term is given.
+`intesa task list -Q QUERY` takes the web app's search syntax. Terms are separated by spaces and all must match: free text (matched against key, title and description), `"two words"`, `field:value`, `field:a,b` (any of), and `-` in front to negate. Fields: `status`, `priority` (`none` for unset), `size` (`xs` to `xl`, `none` for unset), `assignee` (a name, `me` or `unassigned`), `tag`, `due` (`overdue`, `soon`, `today`, `none` or YYYY-MM-DD), `has:` and `no:` (`due`, `assignee`, `tag`, `priority`, `size`, `subtasks`, `description`). The flags `-s`, `-a`, `-t`, `--priority`, `--size` and `--due` add the same terms. Completed tasks are hidden unless `--include-complete` or a `status:` term is given.
 
 ```sh
 intesa task list -Q 'login assignee:me priority:high,urgent' --json
@@ -74,7 +74,7 @@ intesa task list --mine --sort due --json --fields key,title,status,priority,due
 Create a task with tags (`url` is the link to share):
 
 ```sh
-intesa task create -p WEB -T "Fix login redirect" -b "Steps to reproduce: …" -a @me -t auth -t bug --priority high --create-tags --json --fields key,url
+intesa task create -p WEB -T "Fix login redirect" -b "Steps to reproduce: …" -a @me -t auth -t bug --priority high --size m --create-tags --json --fields key,url
 intesa task create --parent WEB-12 -T "Write tests" --json    # a subtask
 ```
 
@@ -122,7 +122,7 @@ intesa bug edit WEB-B3 -T "Login fails with SSO" -b "Steps: …"
 intesa bug reopen WEB-B3 -a @me --priority high --json --fields key,url
 ```
 
-Edit several things of a task in one go through a document. With no flags `task edit` opens the task as a document (front matter with title, status, priority, due, assignees, tags, reviewedBy, testedBy and fields, then the Markdown body). Without a terminal it only works if `INTESA_EDITOR` names a program; intesa runs it with the path of a temporary file as its last argument, and the program edits that file in place and exits 0. A key left out of the front matter changes nothing, an empty value clears it (except `reviewedBy` and `testedBy`, which take a person or `none` for nobody and cannot be emptied once answered), and only the differences are sent. For a few fields, prefer flags (`task edit WEB-12 --priority urgent --add-assignee @me --no-due`).
+Edit several things of a task in one go through a document. With no flags `task edit` opens the task as a document (front matter with title, status, priority, size, due, assignees, tags, reviewedBy, testedBy and fields, then the Markdown body). Without a terminal it only works if `INTESA_EDITOR` names a program; intesa runs it with the path of a temporary file as its last argument, and the program edits that file in place and exits 0. A key left out of the front matter changes nothing, an empty value clears it (except `reviewedBy` and `testedBy`, which take a person or `none` for nobody and cannot be emptied once answered), and only the differences are sent. For a few fields, prefer flags (`task edit WEB-12 --priority urgent --size l --add-assignee @me --no-due`).
 
 ```sh
 INTESA_EDITOR="bun fix-task.ts" intesa task edit WEB-12 --json

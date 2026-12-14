@@ -1,10 +1,12 @@
-// The menus and prompts that act on one task: the actions menu (m) and what s, p, d and x open.
+// The menus and prompts that act on one task: the actions menu (m) and what s, p, z, d and x open.
 import { isRealDate } from "@intesa/api/schemas"
 import {
   dayFromToday,
   PRIORITY_LABELS,
+  SIZE_LABELS,
   STATUS_LABELS,
   TASK_PRIORITIES,
+  TASK_SIZES,
   TASK_STATUSES,
   type TaskPriority,
 } from "@intesa/task-query"
@@ -52,6 +54,23 @@ export function createMenus(core: Core, writes: Writes, openDetail: (taskId: str
         key: "n",
         current: task.priority === null,
         run: () => void update(task, { priority: null }),
+      },
+    ])
+
+  // Digits pick a size, smallest first: j and k already move through the menu.
+  const sizeMenu = (task: Task) =>
+    menu(`Size of ${task.key}`, [
+      ...TASK_SIZES.map((size, i) => ({
+        label: SIZE_LABELS[size],
+        key: String(i + 1),
+        current: task.size === size,
+        run: () => void update(task, { size }),
+      })),
+      {
+        label: "No size",
+        key: "n",
+        current: !task.size,
+        run: () => void update(task, { size: null }),
       },
     ])
 
@@ -109,6 +128,7 @@ export function createMenus(core: Core, writes: Writes, openDetail: (taskId: str
       { label: "Open", key: "enter", run: () => openDetail(task.id) },
       { label: "Status…", key: "s", run: () => statusMenu(task) },
       { label: "Priority…", key: "p", run: () => priorityMenu(task) },
+      { label: "Size…", key: "z", run: () => sizeMenu(task) },
       { label: mine ? "Unassign me" : "Assign to me", key: "a", run: () => toggleMe(task) },
       { label: "Due date…", key: "d", run: () => dueMenu(task) },
       { label: "Edit title and description", key: "e", run: () => editTask(task) },
@@ -127,6 +147,7 @@ export function createMenus(core: Core, writes: Writes, openDetail: (taskId: str
     taskMenu,
     statusMenu,
     priorityMenu,
+    sizeMenu,
     dueMenu,
     confirmDelete,
     copyKey,

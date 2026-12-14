@@ -1205,6 +1205,13 @@ const push: Migration = {
   },
 }
 
+// T-shirt sizes on tasks (xs to xl): an optional rough estimate, null while unsized.
+const taskSize: Migration = {
+  async up(db) {
+    await db.schema.alterTable("tasks").addColumn("size", text).execute()
+  },
+}
+
 export const migrations: Record<string, Migration> = {
   "0001_initial": initial,
   "0002_tag_name_unique": tagNameIndex,
@@ -1228,4 +1235,5 @@ export const migrations: Record<string, Migration> = {
   "0020_chat": chat,
   "0021_chat_pins_attachments": chatPinsAndAttachments,
   "0022_push": push,
+  "0023_task_size": taskSize,
 }

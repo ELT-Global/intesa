@@ -49,10 +49,15 @@ function translate(err: unknown): CliError {
 
 function coerce(spec: FlagSpec, raw: string | boolean) {
   if (typeof raw === "boolean") return raw
-  if (spec.choices && !spec.choices.includes(raw)) {
-    throw usageError(
-      `invalid value "${raw}" for --${spec.flag}: expected ${spec.choices.join("|")}`,
-    )
+  if (spec.choices) {
+    // Choices are lowercase; `--size XL` is how people write a size.
+    const choice = spec.choices.find((c) => c.toLowerCase() === raw.toLowerCase())
+    if (choice === undefined) {
+      throw usageError(
+        `invalid value "${raw}" for --${spec.flag}: expected ${spec.choices.join("|")}`,
+      )
+    }
+    return choice
   }
   if (spec.kind !== "number") return raw
   const n = Number(raw)

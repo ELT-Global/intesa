@@ -24,6 +24,9 @@ test("the composer creates a task with every property in one go", async ({ page 
   await page.getByRole("menuitemradio", { name: "In progress" }).click()
   await dialog.getByRole("button", { name: "Change priority" }).click()
   await page.getByRole("menuitemradio", { name: "High" }).click()
+  await dialog.getByRole("button", { name: "Change size" }).click()
+  await page.getByRole("menuitemradio", { name: "M", exact: true }).click()
+  await expect(dialog.getByRole("button", { name: "Change size" })).toHaveText("Size M")
 
   // The creator is pre-selected, so there is nothing to pick.
   await expect(dialog.getByRole("button", { name: "Change assignees" })).toContainText("Ada")
@@ -47,6 +50,7 @@ test("the composer creates a task with every property in one go", async ({ page 
   const card = column(page, "In progress").getByRole("button", { name: /Ship the composer/ })
   await expect(card).toBeVisible()
   await expect(card).toContainText("High")
+  await expect(card).toContainText("Size M")
   await expect(card).toContainText("composer")
   await expect(card).toContainText("Mar 14")
 
@@ -56,6 +60,7 @@ test("the composer creates a task with every property in one go", async ({ page 
     "Everything is set before the task exists.",
   )
   await expect(sheet.getByRole("button", { name: "Change assignees" })).toContainText("Ada")
+  await expect(sheet.getByRole("button", { name: "Change size" })).toHaveText("Size M")
 })
 
 test("Create more keeps the composer open and clears the text", async ({ page }) => {

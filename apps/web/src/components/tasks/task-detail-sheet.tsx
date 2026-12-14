@@ -21,7 +21,7 @@ import {
 import { shortDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { DescriptionField, EditableText } from "./editable-fields"
-import { DuePicker, PriorityPicker, StatusIcon, StatusPicker } from "./properties"
+import { DuePicker, PriorityPicker, SizePicker, StatusIcon, StatusPicker } from "./properties"
 import { PullRequestImages } from "./pull-request-images"
 import { PullRequestsSection } from "./pull-requests"
 import { TaskArtifacts } from "./task-artifacts"
@@ -159,6 +159,7 @@ function SheetBody({
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-border px-3 py-2">
           <StatusPicker value={task.status} onChange={(status) => changeStatus({ task, status })} />
           <PriorityPicker value={task.priority} onChange={(priority) => patch({ priority })} />
+          <SizePicker value={task.size} onChange={(size) => patch({ size })} />
           <DuePicker
             value={task.dueAt}
             status={task.status}

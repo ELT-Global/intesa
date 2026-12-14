@@ -1,6 +1,6 @@
 // The detail pane: a task's properties, description, subtasks, relationships, artifacts and
 // history, on the right of the board.
-import { PRIORITY_LABELS, relativeTime, STATUS_LABELS } from "@intesa/task-query"
+import { PRIORITY_LABELS, relativeTime, SIZE_LABELS, STATUS_LABELS } from "@intesa/task-query"
 import { glyphs } from "../api"
 import { clamp, type DetailOverlay, type State, taskById } from "../state"
 import { fit, fromAnsi, type Line, truncate, wrap } from "../text"
@@ -68,6 +68,7 @@ export function createDetailView(kit: Kit, redraw: () => void) {
           ]
         : none("None"),
     )
+    prop("Size", task.size ? [{ text: SIZE_LABELS[task.size], fg: THEME.size }] : none("None"))
     const due = dueSeg(task, ui)
     prop("Due", due ? [due, { text: `  ${task.dueAt}`, fg: THEME.muted }] : none("None"))
     prop(

@@ -71,7 +71,7 @@ intesa p use WEB --local
 - `intesa task list` (alias ls): List and filter tasks
 - `intesa task view <task>`: Show a task
 - `intesa task create` (alias new): Create a task
-- `intesa task edit <task>`: Change a task's title, description, priority, due date, people, tags or fields
+- `intesa task edit <task>`: Change a task's title, description, priority, size, due date, people, tags or fields
 - `intesa task move <task> <status>` (alias mv): Move a task to a status, optionally placing it in the column
 - `intesa task start <task>`: Move a task to In progress
 - `intesa task review <task>`: Move a task to Review
@@ -94,12 +94,13 @@ intesa task list -Q 'assignee:me -tag:bug has:due' --json --fields key,title,sta
 intesa task view WEB-12
 intesa task view 12 -p WEB --history
 intesa task view WEB-12 --json --fields key,status,subtasks
-intesa task create -T "Fix login redirect" -a @me -t auth --priority high
+intesa task create -T "Fix login redirect" -a @me -t auth --priority high --size m
 intesa task create --parent WEB-12 -T "Write tests"
 intesa task create -p WEB -T Notes -F notes.md --field Estimate=3
 intesa task create -T "Hotfix" -s complete --reviewed-by @me --tested-by none
 intesa task edit WEB-12 -T "Fix the login redirect" --priority urgent
 intesa task edit WEB-12 --add-assignee @me --remove-tag blocked --no-due
+intesa task edit WEB-12 --size xl
 intesa task edit WEB-12 --field Estimate=5 --clear-field Stage
 intesa task edit WEB-12 --reviewed-by mei@example.com --tested-by none
 intesa task edit WEB-12 --released

@@ -25,7 +25,7 @@ export const nextStatus = (status: TaskStatus, delta: -1 | 1) =>
   TASK_STATUSES[TASK_STATUSES.indexOf(status) + delta]
 
 export type Changes = Partial<
-  Pick<Task, "title" | "body" | "status" | "priority" | "dueAt" | "assignees" | "tags">
+  Pick<Task, "title" | "body" | "status" | "priority" | "size" | "dueAt" | "assignees" | "tags">
 >
 // What an optimistic edit replaced: the changed fields and, when it moved, where the card sat.
 export type Undo = { fields: Changes; index?: number }

@@ -1,5 +1,5 @@
 // The columns: a folded Backlog rail or its column, then one column of cards per status.
-import { STATUS_LABELS, TASK_STATUSES, type TaskStatus } from "@intesa/task-query"
+import { SIZE_LABELS, STATUS_LABELS, TASK_STATUSES, type TaskStatus } from "@intesa/task-query"
 import { BoxRenderable, type MouseEvent } from "@opentui/core"
 import { glyphs, handle, type Task } from "../api"
 import { railFocused, type State, shownTasks } from "../state"
@@ -50,6 +50,7 @@ export function createBoardView(kit: Kit) {
     if (task.priority) {
       parts.push({ text: priorityGlyph(task.priority, ui), fg: THEME.priority[task.priority] })
     }
+    if (task.size) parts.push({ text: SIZE_LABELS[task.size], fg: THEME.size })
     for (const a of task.assignees) parts.push({ text: handle(a.name), fg: THEME.person })
     const due = dueSeg(task, ui)
     if (due) parts.push(due)

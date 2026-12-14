@@ -165,4 +165,11 @@ describe("formatTaskLines", () => {
       "fix: lost ips",
     )
   })
+
+  test("a size sits after the priority, and an unsized task shows none", () => {
+    const plain = { ...style, color: false }
+    const sized = { ...task("Big"), priority: "high" as const, size: "xl" as const }
+    expect(formatTaskLines([sized], plain)).toContain("↑ High  size XL")
+    expect(formatTaskLines([task("Small")], plain)).not.toContain("size")
+  })
 })

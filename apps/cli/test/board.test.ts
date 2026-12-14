@@ -189,6 +189,7 @@ describe("board: navigation and detail", () => {
       title: "Ship the release",
       assigneeIds: [w.me],
       priority: "urgent",
+      size: "l",
       body: "## Steps\n\nSome **careful** work:\n\n- build\n- publish",
     })
     const kid = await w.addTask({ title: "Write notes", parentTaskId: parent.id })
@@ -200,6 +201,7 @@ describe("board: navigation and detail", () => {
       "Ship the release",
       "Status     ○ Todo",
       "Priority   !! Urgent",
+      "Size       L",
       "Assignees  Alan Owner",
       "Description",
       "Some careful work:",
@@ -1045,6 +1047,25 @@ describe("board: task actions", () => {
     const created = (await w.projectTasks()).find((t) => t.key === "WEB-2")
     expect(created).toMatchObject({ status: "review", title: "Write the docs" })
     expect(created.assignees.map((a: { id: string }) => a.id)).toEqual([w.me])
+  })
+
+  test("z picks a size, shown on the card; the menu offers it too", async () => {
+    const w = await boardWorld(server)
+    const task = await w.addTask({ title: "Plan", assigneeIds: [w.me] })
+    const b = await board(w)
+
+    let frame = await b.press("z")
+    expect(frame).toContain("Size of WEB-1")
+    expect(frame).toMatch(/▌n {2}No size {2}●/)
+    await b.press("3")
+    expect((await w.getTask(task.id)).size).toBe("m")
+    expect(columnLines(await b.frame(), "Todo")[1]).toBe("▌M @alan")
+
+    frame = await b.press("m")
+    expect(frame).toContain("Size…")
+    await b.press("z", "n")
+    expect((await w.getTask(task.id)).size).toBeNull()
+    expect(columnLines(await b.frame(), "Todo")[1]).toBe("▌@alan")
   })
 
   test("p, d and a change priority, due date and assignment; the menu offers the same", async () => {

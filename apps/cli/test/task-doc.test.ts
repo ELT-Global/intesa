@@ -14,6 +14,7 @@ const task = {
   body: "Markdown body\n\n- with a list\n",
   status: "in_progress" as const,
   priority: "high" as const,
+  size: "m" as const,
   dueAt: "2026-10-15",
   assignees: [
     { id: "u-alan", name: "Alan Owner" },
@@ -56,6 +57,7 @@ describe("toTaskDoc", () => {
         "title: Fix login redirect",
         "status: in_progress",
         "priority: high",
+        "size: m",
         "due: 2026-10-15",
         "assignees: [@me, Mei Chen]",
         "tags: [auth, bug]",
@@ -81,9 +83,18 @@ describe("toTaskDoc", () => {
     expect(me).toContain("\nreviewedBy:\ntestedBy: @me\n")
   })
 
-  test("empty values for no priority, no due date and no description", () => {
-    const text = toTaskDoc({ ...task, priority: null, dueAt: null, body: null, assignees: [] })
+  test("empty values for no priority, size, due date and description", () => {
+    const text = toTaskDoc({
+      ...task,
+      priority: null,
+      size: null,
+      dueAt: null,
+      body: null,
+      assignees: [],
+    })
     expect(text).toContain("\npriority:\n")
+    expect(text).toContain("\nsize:\n")
+    expect(toTaskDoc({ ...task, size: undefined })).toContain("\nsize:\n")
     expect(text).toContain("\ndue:\n")
     expect(text).toContain("\nassignees: []\n")
     expect(text).toContain("\nfields: {}\n")
@@ -108,6 +119,7 @@ describe("parseTaskDoc", () => {
       title: "Fix login redirect",
       status: "in_progress",
       priority: "high",
+      size: "m",
       due: "2026-10-15",
       assignees: ["@me", "Mei Chen"],
       tags: ["auth", "bug"],
@@ -200,6 +212,7 @@ describe("parseTaskDoc", () => {
       "",
       "status: In progress",
       "priority: none",
+      "size: XL # big",
       "due: ~",
       "assignees: alan@example.com",
       "tags:",
@@ -213,6 +226,7 @@ describe("parseTaskDoc", () => {
       title: "It's done",
       status: "in_progress",
       priority: null,
+      size: "xl",
       due: null,
       assignees: ["alan@example.com"],
       tags: [],
@@ -234,6 +248,7 @@ describe("parseTaskDoc", () => {
     ["an empty title", doc("title:  "), 2, "a task needs a title"],
     ["an unknown status", doc("status: doing"), 2, 'unknown status "doing"'],
     ["an unknown priority", doc("priority: big"), 2, 'unknown priority "big"'],
+    ["an unknown size", doc("size: xxl"), 2, 'unknown size "xxl"'],
     ["a date that does not exist", doc("due: 2026-02-31"), 2, "expected YYYY-MM-DD"],
     ["a list as the title", doc("title: [a, b]"), 2, "title takes a single value"],
     ["a list of fields", doc("fields: [a]"), 2, "fields takes a map"],
@@ -268,6 +283,8 @@ describe("diffTaskDoc", () => {
   test("only what changed", () => {
     expect(edit("status: in_progress", "status: review")).toEqual({ status: "review" })
     expect(edit("priority: high", "priority:")).toEqual({ priority: null })
+    expect(edit("size: m", "size: l")).toEqual({ size: "l" })
+    expect(edit("size: m", "size: none")).toEqual({ size: null })
     expect(edit("due: 2026-10-15", "due: 2026-11-01")).toEqual({ due: "2026-11-01" })
     expect(edit("- with a list", "- with a longer list")).toEqual({
       body: "Markdown body\n\n- with a longer list",

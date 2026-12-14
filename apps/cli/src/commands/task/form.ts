@@ -1,6 +1,14 @@
 import { confirm, isCancel, multiselect, select, text } from "@clack/prompts"
-import { isRealDate, PRIORITIES, type Priority, STATUSES, type Status } from "@intesa/api/schemas"
-import { PRIORITY_LABELS, STATUS_LABELS } from "@intesa/task-query"
+import {
+  isRealDate,
+  PRIORITIES,
+  type Priority,
+  SIZES,
+  STATUSES,
+  type Size,
+  type Status,
+} from "@intesa/api/schemas"
+import { PRIORITY_LABELS, SIZE_LABELS, STATUS_LABELS } from "@intesa/task-query"
 import { resolver } from "../../client/resolve"
 import { editText } from "../../io/editor"
 import { cancelled } from "../../output/errors"
@@ -11,6 +19,7 @@ export type CreateAnswers = {
   title: string
   status?: Status
   priority?: Priority
+  size?: Size
   due?: string
   // User ids, and tag ids or the names of tags to create.
   assignees: string[]
@@ -33,6 +42,7 @@ export async function createForm(
   given: {
     status?: Status
     priority?: Priority
+    size?: Size
     due?: string
     assignee: string[]
     tag: string[]
@@ -68,6 +78,20 @@ export async function createForm(
         options: [
           { value: "none", label: "No priority" },
           ...PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] })),
+        ],
+        initialValue: "none",
+        output,
+      }),
+    )
+
+  const size =
+    given.size ??
+    answer(
+      await select<Size | "none">({
+        message: "Size",
+        options: [
+          { value: "none", label: "No size" },
+          ...SIZES.map((s) => ({ value: s, label: SIZE_LABELS[s] })),
         ],
         initialValue: "none",
         output,
@@ -145,6 +169,7 @@ export async function createForm(
     title,
     status,
     priority: priority === "none" ? undefined : priority,
+    size: size === "none" ? undefined : size,
     due: due || undefined,
     assignees,
     tags,

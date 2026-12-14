@@ -1,4 +1,4 @@
-import { PRIORITIES, STATUSES } from "@intesa/api/schemas"
+import { PRIORITIES, SIZES, STATUSES } from "@intesa/api/schemas"
 import { z } from "zod"
 import {
   customFieldAssignments,
@@ -58,7 +58,8 @@ export const create = defineCommand({
   description:
     "Create a task in the current project, or a subtask with --parent. On a terminal,\n" +
     "without -T a form asks for the title and whatever else was not given as a flag:\n" +
-    "status, priority, people, tags, due date and the description. Otherwise -T is required.\n\n" +
+    "status, priority, size, people, tags, due date and the description. Otherwise -T is\n" +
+    "required.\n\n" +
     "People are emails, names or @me; tags are names. Unknown tags are an error unless\n" +
     "--create-tags is given. Custom field values are checked locally: numbers, true/false,\n" +
     "YYYY-MM-DD dates and the options of a select field.\n\n" +
@@ -74,6 +75,10 @@ export const create = defineCommand({
       .enum(PRIORITIES)
       .optional()
       .meta({ placeholder: "priority", description: "Priority" }),
+    size: z
+      .enum(SIZES)
+      .optional()
+      .meta({ placeholder: "size", description: "T-shirt size: xs, s, m, l or xl" }),
     due: z.string().optional().meta({ placeholder: "YYYY-MM-DD", description: "Due date" }),
     assignee: z.array(z.string()).default([]).meta({
       short: "a",
@@ -97,7 +102,7 @@ export const create = defineCommand({
   context: ["workspace", "project"],
   output: "task",
   examples: [
-    'intesa task create -T "Fix login redirect" -a @me -t auth --priority high',
+    'intesa task create -T "Fix login redirect" -a @me -t auth --priority high --size m',
     'intesa task create --parent WEB-12 -T "Write tests"',
     "intesa task create -p WEB -T Notes -F notes.md --field Estimate=3",
     'intesa task create -T "Hotfix" -s complete --reviewed-by @me --tested-by none',
@@ -141,6 +146,7 @@ export const create = defineCommand({
         title,
         status: flags.status ?? form?.status,
         priority: flags.priority ?? form?.priority,
+        size: flags.size ?? form?.size,
         dueAt,
         body,
         parentTaskId: parent?.id,
@@ -158,7 +164,7 @@ export const create = defineCommand({
 
 export const edit = defineCommand({
   name: "edit",
-  summary: "Change a task's title, description, priority, due date, people, tags or fields",
+  summary: "Change a task's title, description, priority, size, due date, people, tags or fields",
   description:
     "Change a task with one request. Assignees and tags are added and removed one by one;\n" +
     "the rest of the task is left as it is. Use `task move` to change the status.\n" +
@@ -173,6 +179,7 @@ export const edit = defineCommand({
     "  title: Fix login redirect\n" +
     "  status: in_progress\n" +
     "  priority: high\n" +
+    "  size: m\n" +
     "  due: 2026-10-15\n" +
     "  assignees: [Mei Chen, @me]\n" +
     "  tags: [auth, bug]\n" +
@@ -193,6 +200,10 @@ export const edit = defineCommand({
       .nullable()
       .optional()
       .meta({ placeholder: "priority", description: "Priority; --no-priority clears it" }),
+    size: z.enum(SIZES).nullable().optional().meta({
+      placeholder: "size",
+      description: "T-shirt size (xs, s, m, l, xl); --no-size clears it",
+    }),
     due: z
       .string()
       .nullable()
@@ -237,6 +248,7 @@ export const edit = defineCommand({
   examples: [
     'intesa task edit WEB-12 -T "Fix the login redirect" --priority urgent',
     "intesa task edit WEB-12 --add-assignee @me --remove-tag blocked --no-due",
+    "intesa task edit WEB-12 --size xl",
     "intesa task edit WEB-12 --field Estimate=5 --clear-field Stage",
     "intesa task edit WEB-12 --reviewed-by mei@example.com --tested-by none",
     "intesa task edit WEB-12 --released",
@@ -252,6 +264,7 @@ export const edit = defineCommand({
         flags.body,
         flags.bodyFile,
         flags.priority,
+        flags.size,
         flags.due,
         flags.reviewedBy,
         flags.testedBy,
@@ -306,6 +319,7 @@ export const edit = defineCommand({
         title: flags.title,
         body,
         priority: flags.priority,
+        size: flags.size,
         dueAt,
         assigneeIds,
         tagIds: nextTags,

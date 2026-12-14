@@ -13,6 +13,7 @@ const TASK = [
   "body",
   "status",
   "priority",
+  "size",
   "dueAt",
   "assignees",
   "tags",
@@ -26,7 +27,17 @@ const TASK = [
 // What `task view` adds to a summary: who reviewed and tested the task, each absent while
 // unanswered and null for nobody.
 const SIGNOFF = ["reviewedBy", "testedBy"] as const
-const TASK_COLUMNS = ["key", "status", "priority", "title", "assignees", "tags", "dueAt"] as const
+// size is last: piped output is tab-separated, and scripts read it by position.
+const TASK_COLUMNS = [
+  "key",
+  "status",
+  "priority",
+  "title",
+  "assignees",
+  "tags",
+  "dueAt",
+  "size",
+] as const
 const TOKEN = ["id", "name", "kind", "scope", "lastFour", "createdAt", "lastUsedAt", "expiresAt"]
 const ACCOUNT = ["id", "name", "email", "avatarUrl", "totpEnabled"] as const
 const PROJECT = ["id", "key", "name", "description", "workspaceId", "createdAt", "updatedAt", "url"]

@@ -1,4 +1,4 @@
-import type { TaskPriority, TaskStatus } from "@intesa/task-query"
+import type { TaskPriority, TaskSize, TaskStatus } from "@intesa/task-query"
 import { useQuery } from "@tanstack/react-query"
 import { X } from "lucide-react"
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
@@ -28,7 +28,7 @@ import {
   useUpdateTask,
 } from "@/lib/tasks"
 import { AssigneePicker } from "./assignee-picker"
-import { DuePicker, PriorityPicker, StatusPicker } from "./properties"
+import { DuePicker, PriorityPicker, SizePicker, StatusPicker } from "./properties"
 import { type SignoffAnswers, StatusChangeDialog } from "./status-change-dialog"
 import { TagDot } from "./tag-chip"
 import { TagPicker } from "./tag-picker"
@@ -101,6 +101,7 @@ function CreateTaskForm({
   const [body, setBody] = useState("")
   const [status, setStatus] = useState<TaskStatus>(defaultStatus ?? "todo")
   const [priority, setPriority] = useState<TaskPriority | null>(null)
+  const [size, setSize] = useState<TaskSize | null>(null)
   const [dueAt, setDueAt] = useState<string | null>(null)
   // Ctrl+Enter in the date field commits the date and submits in one event; the form must see
   // the committed value, not the one from the render that registered the handler.
@@ -154,6 +155,7 @@ function CreateTaskForm({
         status,
         body: images.without(text) || undefined,
         priority,
+        size,
         dueAt: dueRef.current,
         assigneeIds: assignees.length ? assignees.map((a) => a.id) : undefined,
         tagIds: tags.length ? tags.map((t) => t.id) : undefined,
@@ -233,6 +235,7 @@ function CreateTaskForm({
         <div className="flex flex-wrap items-center gap-1 px-4 py-3">
           <StatusPicker value={status} onChange={setStatus} />
           <PriorityPicker value={priority} onChange={setPriority} />
+          <SizePicker value={size} onChange={setSize} />
           {workspaceId && (
             <AssigneePicker
               workspaceId={workspaceId}

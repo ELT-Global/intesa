@@ -27,6 +27,7 @@ beforeAll(async () => {
     title: "Login redirect",
     status: "todo",
     priority: "high",
+    size: "m",
     dueAt: tomorrow,
     assigneeIds: [w.me],
     tagIds: [auth.id],
@@ -45,6 +46,7 @@ beforeAll(async () => {
     title: "Review me",
     status: "review",
     priority: "urgent",
+    size: "xl",
     dueAt: "2030-01-15",
     assigneeIds: [w.me, mei.id],
   })
@@ -113,11 +115,13 @@ describe("task list", () => {
     }
   })
 
-  test("--tag, --priority and --due", async () => {
+  test("--tag, --priority, --size and --due", async () => {
     expect(await list("-p", "WEB", "-t", "auth")).toEqual(["WEB-1"])
     expect(await list("-p", "WEB", "-t", "AUTH,bug")).toEqual(["WEB-1", "WEB-2"])
     expect(await list("-p", "WEB", "--priority", "high,urgent")).toEqual(["WEB-1", "WEB-5"])
     expect(await list("-p", "WEB", "--priority", "none")).toEqual(["WEB-2"])
+    expect(await list("-p", "WEB", "--size", "XL,m")).toEqual(["WEB-1", "WEB-5"])
+    expect(await list("-p", "WEB", "--size", "none")).toEqual(["WEB-4", "WEB-2"])
     expect(await list("-p", "WEB", "--due", "overdue")).toEqual(["WEB-2"])
     expect(await list("-p", "WEB", "--due", "soon")).toEqual(["WEB-1"])
     expect(await list("-p", "WEB", "--due", "none")).toEqual(["WEB-4"])
@@ -130,6 +134,8 @@ describe("task list", () => {
     expect(await list("-p", "WEB", "-Q", '"backlog idea"')).toEqual(["WEB-4"])
     expect(await list("-p", "WEB", "-Q", "has:due no:tag")).toEqual(["WEB-5"])
     expect(await list("-p", "WEB", "-s", "todo,review", "-Q", "priority:urgent")).toEqual(["WEB-5"])
+    expect(await list("-p", "WEB", "-Q", "size:m")).toEqual(["WEB-1"])
+    expect(await list("-p", "WEB", "-Q", "has:size -size:xl")).toEqual(["WEB-1"])
     // The flags are sugar for the same terms.
     expect(await list("-p", "WEB", "-Q", "status:todo,in_progress assignee:me")).toEqual(
       await list("-p", "WEB", "-s", "todo,in_progress", "-a", "me"),
@@ -179,10 +185,12 @@ describe("task list", () => {
   test("piped output is TSV with names, not objects", async () => {
     const r = await w.box.run(["task", "list", "-p", "WEB", "-t", "auth"])
     expect(r.exitCode).toBe(0)
-    expect(r.stdout).toBe(`WEB-1\ttodo\thigh\tLogin redirect\tAlan Owner\tauth\t${tomorrow}\n`)
+    expect(r.stdout).toBe(
+      `WEB-1\ttodo\thigh\tLogin redirect\tAlan Owner\tauth\t${tomorrow}\tm\n`,
+    )
     const two = await w.box.run(["task", "list", "-p", "WEB", "-s", "review"])
     expect(two.stdout).toBe(
-      "WEB-5\treview\turgent\tReview me\tAlan Owner,Mei Member\t\t2030-01-15\n",
+      "WEB-5\treview\turgent\tReview me\tAlan Owner,Mei Member\t\t2030-01-15\txl\n",
     )
   })
 
@@ -226,6 +234,7 @@ describe("task list", () => {
     for (const args of [
       ["-s", "doing"],
       ["--priority", "huge"],
+      ["--size", "xxl"],
       ["--due", "someday"],
       ["--sort", "random"],
       ["--sort", "status"],

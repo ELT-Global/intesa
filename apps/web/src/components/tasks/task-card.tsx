@@ -12,6 +12,7 @@ import {
   inPullRequest,
   PriorityChip,
   PullRequestChip,
+  SizeChip,
 } from "./properties"
 import { SignoffIndicator } from "./signoff-indicator"
 import { TagDot } from "./tag-chip"
@@ -33,7 +34,8 @@ export const TaskCard = memo(function TaskCard({
   const inPr = inPullRequest(task)
   const location = codeLocation(task)
   const signedOff = Boolean(task.reviewedBy && task.testedBy)
-  const hasMeta = inPr || location || task.priority || task.subtaskCount > 0 || task.dueAt
+  const hasMeta =
+    inPr || location || task.priority || task.size || task.subtaskCount > 0 || task.dueAt
   return (
     <button
       type="button"
@@ -83,6 +85,7 @@ export const TaskCard = memo(function TaskCard({
           {inPr && <PullRequestChip pullRequests={task.pullRequests} />}
           {location && <CodeLocationChip location={location} />}
           {task.priority && <PriorityChip priority={task.priority} />}
+          {task.size && <SizeChip size={task.size} />}
           {task.subtaskCount > 0 && (
             <Chip>
               <ListChecks aria-hidden className="size-3" />

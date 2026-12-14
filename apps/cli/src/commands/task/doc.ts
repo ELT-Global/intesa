@@ -21,6 +21,7 @@ async function toPatch(ctx: Ctx, task: TaskDetail, change: Partial<TaskDoc>) {
     title: change.title,
     status: change.status,
     priority: change.priority,
+    size: change.size,
     dueAt: change.due,
     body: change.body === undefined ? undefined : change.body || null,
     assigneeIds: change.assignees && (await userIds(ctx, change.assignees)),
@@ -40,7 +41,7 @@ export async function editTaskDoc(ctx: Ctx, ref: string) {
   const interactive = personPresent(ctx)
   if (!interactive && !ctx.env.INTESA_EDITOR?.trim()) {
     throw usageError(
-      "nothing to change: pass --title, --body, --priority, --due, --add-assignee, --add-tag, --field or another flag",
+      "nothing to change: pass --title, --body, --priority, --size, --due, --add-assignee, --add-tag, --field or another flag",
       "Run `intesa task edit --help` for every flag, or set INTESA_EDITOR to edit the task as a document.",
     )
   }

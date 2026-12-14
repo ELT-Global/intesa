@@ -181,7 +181,7 @@ type UpdateVars = {
   parentTaskId?: string | null
 }
 
-const SUMMARY_SCALARS = ["title", "status", "priority", "dueAt"] as const
+const SUMMARY_SCALARS = ["title", "status", "priority", "size", "dueAt"] as const
 
 type Rollback = {
   summary?: Record<string, unknown>
